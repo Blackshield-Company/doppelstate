@@ -1,8 +1,8 @@
+use doppelstate::compare::compare;
+use doppelstate::diff::StateDifferenceKind;
+use doppelstate::spec::SimulatorSpec;
+use doppelstate::trace::Trace;
 use serde_json::json;
-use twin::compare::compare;
-use twin::diff::StateDifferenceKind;
-use twin::spec::SimulatorSpec;
-use twin::trace::Trace;
 
 fn spec() -> SimulatorSpec {
     SimulatorSpec::from_json_str(include_str!("../fixtures/todo.simulator.json")).unwrap()

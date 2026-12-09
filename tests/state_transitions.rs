@@ -1,6 +1,6 @@
+use doppelstate::engine::{Engine, Request};
+use doppelstate::spec::SimulatorSpec;
 use serde_json::{Value, json};
-use twin::engine::{Engine, Request};
-use twin::spec::SimulatorSpec;
 
 fn engine() -> Engine {
     Engine::new(

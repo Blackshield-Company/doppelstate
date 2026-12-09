@@ -9,7 +9,7 @@ fn fixture(name: &str) -> PathBuf {
 
 #[test]
 fn compare_command_reports_matches_and_mismatch_details() {
-    let matching = Command::new(env!("CARGO_BIN_EXE_twin"))
+    let matching = Command::new(env!("CARGO_BIN_EXE_doppelstate"))
         .arg("compare")
         .arg(fixture("todo.simulator.json"))
         .arg(fixture("todo.trace.json"))
@@ -24,7 +24,7 @@ fn compare_command_reports_matches_and_mismatch_details() {
     assert_eq!(report["matches"], true);
     assert!(report["state_differences"].as_array().unwrap().is_empty());
 
-    let mismatch = Command::new(env!("CARGO_BIN_EXE_twin"))
+    let mismatch = Command::new(env!("CARGO_BIN_EXE_doppelstate"))
         .arg("compare")
         .arg(fixture("todo.simulator.json"))
         .arg(fixture("todo.mismatch.trace.json"))
@@ -47,7 +47,7 @@ fn compare_command_reports_matches_and_mismatch_details() {
 #[test]
 fn replay_command_is_deterministic_and_emits_the_actual_responses() {
     let run = || {
-        Command::new(env!("CARGO_BIN_EXE_twin"))
+        Command::new(env!("CARGO_BIN_EXE_doppelstate"))
             .arg("replay")
             .arg(fixture("todo.simulator.json"))
             .arg(fixture("todo.trace.json"))
@@ -64,7 +64,7 @@ fn replay_command_is_deterministic_and_emits_the_actual_responses() {
     );
     assert_eq!(first.stdout, second.stdout);
     let report: serde_json::Value = serde_json::from_slice(&first.stdout).unwrap();
-    assert_eq!(report["format"], "twin.replay/v1");
+    assert_eq!(report["format"], "doppelstate.replay/v1");
     assert_eq!(report["responses"].as_array().unwrap().len(), 9);
     assert!(
         report["response_differences"]
@@ -81,7 +81,7 @@ fn replay_command_is_deterministic_and_emits_the_actual_responses() {
 
 #[test]
 fn validate_command_accepts_the_included_spec() {
-    let output = Command::new(env!("CARGO_BIN_EXE_twin"))
+    let output = Command::new(env!("CARGO_BIN_EXE_doppelstate"))
         .arg("validate")
         .arg(fixture("todo.simulator.json"))
         .output()

@@ -1,5 +1,5 @@
 {
-  "format": "twin.trace/v1",
+  "format": "doppelstate.trace/v1",
   "name": "todo-workflow",
   "requests": [
     {

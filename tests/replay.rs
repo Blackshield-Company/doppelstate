@@ -1,6 +1,6 @@
-use twin::replay::{REPLAY_FORMAT_V1, replay};
-use twin::spec::SimulatorSpec;
-use twin::trace::{TRACE_FORMAT_V1, Trace};
+use doppelstate::replay::{REPLAY_FORMAT_V1, replay};
+use doppelstate::spec::SimulatorSpec;
+use doppelstate::trace::{TRACE_FORMAT_V1, Trace};
 
 fn spec() -> SimulatorSpec {
     SimulatorSpec::from_json_str(include_str!("../fixtures/todo.simulator.json")).unwrap()
@@ -87,7 +87,7 @@ fn reports_expected_response_mismatches_without_stopping_replay() {
 #[test]
 fn validates_trace_version_structure_and_request_ids() {
     let input = include_str!("../fixtures/todo.trace.json");
-    let unsupported = input.replace(TRACE_FORMAT_V1, "twin.trace/v99");
+    let unsupported = input.replace(TRACE_FORMAT_V1, "doppelstate.trace/v99");
     let error = Trace::from_json_str(&unsupported).unwrap_err();
     assert!(error.to_string().contains("unsupported trace format"));
 

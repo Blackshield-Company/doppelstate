@@ -7,8 +7,8 @@ use thiserror::Error;
 use crate::engine::Request;
 use crate::spec::State;
 
-/// The request/response trace format understood by this version of Twin.
-pub const TRACE_FORMAT_V1: &str = "twin.trace/v1";
+/// The request/response trace format understood by this version of Doppelstate.
+pub const TRACE_FORMAT_V1: &str = "doppelstate.trace/v1";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

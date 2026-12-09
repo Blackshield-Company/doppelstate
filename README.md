@@ -1,12 +1,12 @@
-# Twin
+# Doppelstate
 
-Twin turns API behavior into small, stateful local simulators for AI agent development. It replays versioned JSON traces against deterministic resource state, injects declared failures, and compares expected with actual final state.
+Doppelstate turns API behavior into small, stateful local simulators for AI agent development. It replays versioned JSON traces against deterministic resource state, injects declared failures, and compares expected with actual final state.
 
-> **Experimental scaffold:** Twin is not a universal service virtualizer. The current core supports declared CRUD operations over JSON object resources with string IDs. It has no network server, traffic capture, wireclaw ingestion, authentication emulation, clock simulation, or automatic model inference.
+> **Experimental scaffold:** Doppelstate is not a universal service virtualizer. The current core supports declared CRUD operations over JSON object resources with string IDs. It has no network server, traffic capture, wireclaw ingestion, authentication emulation, clock simulation, or automatic model inference.
 
 ## What works
 
-- Versioned simulator-spec (`twin.simulator/v1`) and request/response trace (`twin.trace/v1`) JSON formats.
+- Versioned simulator-spec (`doppelstate.simulator/v1`) and request/response trace (`doppelstate.trace/v1`) JSON formats.
 - Ordered list, get, create, update, and delete transitions over isolated resource state.
 - Owned snapshots and deterministic reset to the initial state.
 - Byte-stable replay from fresh engines, with response status/body checks.
@@ -25,7 +25,7 @@ cargo run --quiet -- replay fixtures/todo.simulator.json fixtures/todo.trace.jso
 cargo run --quiet -- compare fixtures/todo.simulator.json fixtures/todo.trace.json
 ```
 
-`replay` writes a `twin.replay/v1` JSON report to stdout. `compare` writes both expected and actual final state plus any response or state differences. Commands exit with:
+`replay` writes a `doppelstate.replay/v1` JSON report to stdout. `compare` writes both expected and actual final state plus any response or state differences. Commands exit with:
 
 - `0`: validation succeeded, or replay/comparison matched expectations;
 - `1`: a replay or comparison completed but found differences;

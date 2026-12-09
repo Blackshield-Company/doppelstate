@@ -1,6 +1,6 @@
 # Roadmap
 
-Twin is an experimental scaffold. This roadmap describes possible directions, not working features or commitments.
+Doppelstate is an experimental scaffold. This roadmap describes possible directions, not working features or commitments.
 
 ## Current tracer bullet
 
@@ -20,19 +20,19 @@ Twin is an experimental scaffold. This roadmap describes possible directions, no
 
 ## Wireclaw capture ingestion
 
-Start with an offline, explicitly versioned wireclaw export adapter that emits candidate Twin traces. Preserve request order, mark incomplete captures, and redact credentials before conversion. Add golden conversion tests using synthetic captures. Do not imply capture support until that adapter exists and its accepted input is documented.
+Start with an offline, explicitly versioned wireclaw export adapter that emits candidate Doppelstate traces. Preserve request order, mark incomplete captures, and redact credentials before conversion. Add golden conversion tests using synthetic captures. Do not imply capture support until that adapter exists and its accepted input is documented.
 
 Later work could suggest specs from repeated captured routes, but generated suggestions should remain reviewable data rather than silently becoming trusted state models.
 
-## OpenShield safe planning against twins
+## OpenShield safe planning against doppelstates
 
-Expose stable machine-readable reports that OpenShield can use to compare proposed request sequences in fresh twins. Useful outputs include per-request effects, final-state differences, and a compact plan hash derived only from canonical input data.
+Expose stable machine-readable reports that OpenShield can use to compare proposed request sequences in fresh doppelstates. Useful outputs include per-request effects, final-state differences, and a compact plan hash derived only from canonical input data.
 
 This integration should support exploration and regression checks, not authorize real mutations. Documentation must keep model fidelity and production safety claims separate.
 
-## Faultline richer chaos campaigns
+## Stressforge richer chaos campaigns
 
-Let Faultline emit deterministic campaign traces using an expanded fault schema. Candidate faults include stale reads, deterministic latency metadata, conflicts, unavailable routes, and partial failures. Record campaign seeds and expansion order outside the engine, then replay the resulting data without consulting Faultline.
+Let Stressforge emit deterministic campaign traces using an expanded fault schema. Candidate faults include stale reads, deterministic latency metadata, conflicts, unavailable routes, and partial failures. Record campaign seeds and expansion order outside the engine, then replay the resulting data without consulting Stressforge.
 
 Every new fault needs explicit transition semantics, malformed-input tests, state-effect tests, and repeatability tests before it is listed as supported.
 

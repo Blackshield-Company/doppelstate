@@ -1,16 +1,16 @@
 # Data formats
 
-Twin currently has two input formats and one replay output format. Format identifiers are required strings, not numeric versions. A reader rejects unknown identifiers rather than guessing at compatibility. Incompatible changes require a new identifier and updated documentation.
+Doppelstate currently has two input formats and one replay output format. Format identifiers are required strings, not numeric versions. A reader rejects unknown identifiers rather than guessing at compatibility. Incompatible changes require a new identifier and updated documentation.
 
 All JSON object fields not documented for a format are rejected. Resource records themselves may contain arbitrary JSON fields.
 
-## Simulator spec: `twin.simulator/v1`
+## Simulator spec: `doppelstate.simulator/v1`
 
 A spec declares its initial state and every route the engine may execute. See [`fixtures/todo.simulator.json`](../fixtures/todo.simulator.json) for the complete example.
 
 ```json
 {
-  "format": "twin.simulator/v1",
+  "format": "doppelstate.simulator/v1",
   "name": "local-todos",
   "description": "Optional human-readable description",
   "initial_state": {
@@ -38,7 +38,7 @@ A spec declares its initial state and every route the engine may execute. See [`
 
 ### Fields
 
-- `format`: exactly `twin.simulator/v1`.
+- `format`: exactly `doppelstate.simulator/v1`.
 - `name`: non-empty simulator name copied into replay reports.
 - `description`: optional human-readable text; it does not affect execution.
 - `initial_state.resources`: a non-empty map from collection names to resource maps. Resource maps are keyed by ID. Every record must be a JSON object whose string `id` equals its map key.
@@ -58,13 +58,13 @@ A spec declares its initial state and every route the engine may execute. See [`
 
 Malformed JSON, unsupported versions, duplicate routes or names, unknown resource references, invalid initial records, and action/path mismatches are validation errors.
 
-## Request/response trace: `twin.trace/v1`
+## Request/response trace: `doppelstate.trace/v1`
 
 A trace is an ordered sequence of requests, exact expected responses, and one complete expected final state. See [`fixtures/todo.trace.json`](../fixtures/todo.trace.json).
 
 ```json
 {
-  "format": "twin.trace/v1",
+  "format": "doppelstate.trace/v1",
   "name": "todo-workflow",
   "requests": [
     {
@@ -100,7 +100,7 @@ A trace is an ordered sequence of requests, exact expected responses, and one co
 }
 ```
 
-- `format`: exactly `twin.trace/v1`.
+- `format`: exactly `doppelstate.trace/v1`.
 - `name`: non-empty trace name copied into replay reports.
 - `requests`: non-empty array, executed strictly in array order starting at sequence `0`. Request IDs must be non-empty and unique.
 - `method`, `path`, and optional `body`: the request passed to the engine.
@@ -122,7 +122,7 @@ Injection belongs to one trace request and is replayed identically on every fres
 }
 ```
 
-The engine is not called. Twin returns status 429, a deterministic `rate_limited` error body, and the declared `retry-after` header. No resource transition occurs. If `retry_after` is omitted, it defaults to `"1"`.
+The engine is not called. Doppelstate returns status 429, a deterministic `rate_limited` error body, and the declared `retry-after` header. No resource transition occurs. If `retry_after` is omitted, it defaults to `"1"`.
 
 ### Schema drift
 
@@ -136,9 +136,9 @@ The engine is not called. Twin returns status 429, a deterministic `rate_limited
 }
 ```
 
-The engine handles the request normally. Twin then removes the listed response-object fields and adds/replaces the declared fields, in that order. Stored state is unchanged by this response transformation. Schema drift requires an object response body; applying it to an array, scalar, or null is a replay error.
+The engine handles the request normally. Doppelstate then removes the listed response-object fields and adds/replaces the declared fields, in that order. Stored state is unchanged by this response transformation. Schema drift requires an object response body; applying it to an array, scalar, or null is a replay error.
 
-## Replay report: `twin.replay/v1`
+## Replay report: `doppelstate.replay/v1`
 
 `replay` produces:
 

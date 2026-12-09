@@ -1,4 +1,4 @@
-//! Twin's deterministic API simulation engine.
+//! Doppelstate's deterministic API simulation engine.
 //!
 //! The crate is intentionally local-only: specifications and traces are JSON
 //! data, and replay does not require a network service.

@@ -8,7 +8,7 @@ use crate::engine::{Engine, Response};
 use crate::spec::{SimulatorSpec, State};
 use crate::trace::{Injection, Trace};
 
-pub const REPLAY_FORMAT_V1: &str = "twin.replay/v1";
+pub const REPLAY_FORMAT_V1: &str = "doppelstate.replay/v1";
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ReplayReport {

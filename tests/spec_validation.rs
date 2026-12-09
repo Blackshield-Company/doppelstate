@@ -1,4 +1,4 @@
-use twin::spec::{SIMULATOR_FORMAT_V1, SimulatorSpec};
+use doppelstate::spec::{SIMULATOR_FORMAT_V1, SimulatorSpec};
 
 const TODO_SPEC: &str = include_str!("../fixtures/todo.simulator.json");
 
@@ -18,7 +18,7 @@ fn rejects_malformed_json_and_unsupported_versions() {
         SimulatorSpec::from_json_str("{not json").expect_err("malformed JSON should be rejected");
     assert!(malformed.to_string().contains("JSON"));
 
-    let unsupported = TODO_SPEC.replace(SIMULATOR_FORMAT_V1, "twin.simulator/v99");
+    let unsupported = TODO_SPEC.replace(SIMULATOR_FORMAT_V1, "doppelstate.simulator/v99");
     let error = SimulatorSpec::from_json_str(&unsupported)
         .expect_err("an unsupported format version should be rejected");
     assert!(error.to_string().contains("unsupported simulator format"));

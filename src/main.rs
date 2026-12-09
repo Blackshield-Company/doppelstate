@@ -4,16 +4,16 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use doppelstate::compare::compare;
+use doppelstate::replay::{ReplayError, replay};
+use doppelstate::spec::{SimulatorSpec, SpecError};
+use doppelstate::trace::{Trace, TraceError};
 use serde_json::json;
 use thiserror::Error;
-use twin::compare::compare;
-use twin::replay::{ReplayError, replay};
-use twin::spec::{SimulatorSpec, SpecError};
-use twin::trace::{Trace, TraceError};
 
 #[derive(Debug, Parser)]
 #[command(
-    name = "twin",
+    name = "doppelstate",
     version,
     about = "Replay deterministic local API simulators"
 )]
@@ -55,7 +55,7 @@ fn main() -> ExitCode {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(1),
         Err(error) => {
-            eprintln!("twin: {error}");
+            eprintln!("doppelstate: {error}");
             ExitCode::from(2)
         }
     }

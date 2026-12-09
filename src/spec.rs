@@ -4,8 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
-/// The only simulator-spec format understood by this version of Twin.
-pub const SIMULATOR_FORMAT_V1: &str = "twin.simulator/v1";
+/// The only simulator-spec format understood by this version of Doppelstate.
+pub const SIMULATOR_FORMAT_V1: &str = "doppelstate.simulator/v1";
 
 /// A complete, versioned simulator definition.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

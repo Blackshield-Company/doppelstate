@@ -1,6 +1,6 @@
 # Architecture
 
-Twin's scaffold is a synchronous Rust library with a thin CLI. It deliberately keeps capture, transport, persistence, and orchestration outside the core.
+Doppelstate's scaffold is a synchronous Rust library with a thin CLI. It deliberately keeps capture, transport, persistence, and orchestration outside the core.
 
 ## Components
 
@@ -43,7 +43,7 @@ The current determinism argument is narrow and testable:
 
 The tests run identical traces against independent engines and compare both report values and serialized output. Reset tests also prove that one instance's additional writes do not leak into another instance.
 
-Determinism does **not** mean fidelity to a real provider. Twin only knows transitions declared by its small spec model.
+Determinism does **not** mean fidelity to a real provider. Doppelstate only knows transitions declared by its small spec model.
 
 ## State and comparison model
 

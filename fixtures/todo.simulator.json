@@ -1,7 +1,7 @@
 {
-  "format": "twin.simulator/v1",
+  "format": "doppelstate.simulator/v1",
   "name": "local-todos",
-  "description": "A small, entirely local todo API used by Twin's examples and tests.",
+  "description": "A small, entirely local todo API used by Doppelstate's examples and tests.",
   "initial_state": {
     "resources": {
       "todos": {

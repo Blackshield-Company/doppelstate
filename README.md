@@ -1,0 +1,63 @@
+# Twin
+
+Twin turns API behavior into small, stateful local simulators for AI agent development. It replays versioned JSON traces against deterministic resource state, injects declared failures, and compares expected with actual final state.
+
+> **Experimental scaffold:** Twin is not a universal service virtualizer. The current core supports declared CRUD operations over JSON object resources with string IDs. It has no network server, traffic capture, wireclaw ingestion, authentication emulation, clock simulation, or automatic model inference.
+
+## What works
+
+- Versioned simulator-spec (`twin.simulator/v1`) and request/response trace (`twin.trace/v1`) JSON formats.
+- Ordered list, get, create, update, and delete transitions over isolated resource state.
+- Owned snapshots and deterministic reset to the initial state.
+- Byte-stable replay from fresh engines, with response status/body checks.
+- Data-driven HTTP 429 injection and response-only schema drift.
+- Recursive final-state differences with stable RFC 6901 JSON Pointer paths.
+- A local todo fixture; no external API or credentials are involved.
+
+## Run it
+
+Requires a Rust toolchain with Cargo.
+
+```sh
+cargo build
+cargo run --quiet -- validate fixtures/todo.simulator.json
+cargo run --quiet -- replay fixtures/todo.simulator.json fixtures/todo.trace.json
+cargo run --quiet -- compare fixtures/todo.simulator.json fixtures/todo.trace.json
+```
+
+`replay` writes a `twin.replay/v1` JSON report to stdout. `compare` writes both expected and actual final state plus any response or state differences. Commands exit with:
+
+- `0`: validation succeeded, or replay/comparison matched expectations;
+- `1`: a replay or comparison completed but found differences;
+- `2`: input, validation, or output failure.
+
+An intentionally mismatched fixture demonstrates the difference report and exit `1`:
+
+```sh
+cargo run --quiet -- compare fixtures/todo.simulator.json fixtures/todo.mismatch.trace.json
+```
+
+## Verify
+
+```sh
+cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+```
+
+Tests cover state transitions, reset and instance isolation, repeatability, injected failures, malformed inputs, response expectations, state differences, and the real CLI commands.
+
+## Documentation
+
+- [Data formats](docs/FORMATS.md)
+- [Architecture and determinism boundaries](docs/ARCHITECTURE.md)
+- [Integration boundaries](docs/INTEGRATION.md)
+- [Roadmap and research lanes](docs/ROADMAP.md)
+
+## Support Blackshield
+
+[Buy Me a Coffee](https://buymeacoffee.com/synthalorian)
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).

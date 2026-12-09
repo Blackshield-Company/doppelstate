@@ -1,0 +1,53 @@
+{
+  "format": "twin.simulator/v1",
+  "name": "local-todos",
+  "description": "A small, entirely local todo API used by Twin's examples and tests.",
+  "initial_state": {
+    "resources": {
+      "todos": {
+        "todo-1": {
+          "id": "todo-1",
+          "title": "Write a simulator spec",
+          "completed": false
+        }
+      }
+    }
+  },
+  "operations": [
+    {
+      "name": "list_todos",
+      "method": "GET",
+      "path": "/todos",
+      "resource": "todos",
+      "action": "list"
+    },
+    {
+      "name": "get_todo",
+      "method": "GET",
+      "path": "/todos/{id}",
+      "resource": "todos",
+      "action": "get"
+    },
+    {
+      "name": "create_todo",
+      "method": "POST",
+      "path": "/todos",
+      "resource": "todos",
+      "action": "create"
+    },
+    {
+      "name": "update_todo",
+      "method": "PATCH",
+      "path": "/todos/{id}",
+      "resource": "todos",
+      "action": "update"
+    },
+    {
+      "name": "delete_todo",
+      "method": "DELETE",
+      "path": "/todos/{id}",
+      "resource": "todos",
+      "action": "delete"
+    }
+  ]
+}

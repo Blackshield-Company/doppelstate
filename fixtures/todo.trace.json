@@ -1,0 +1,160 @@
+{
+  "format": "twin.trace/v1",
+  "name": "todo-workflow",
+  "requests": [
+    {
+      "id": "list-initial",
+      "method": "GET",
+      "path": "/todos",
+      "expected": {
+        "status": 200,
+        "body": [
+          {
+            "id": "todo-1",
+            "title": "Write a simulator spec",
+            "completed": false
+          }
+        ]
+      }
+    },
+    {
+      "id": "create-second",
+      "method": "POST",
+      "path": "/todos",
+      "body": {
+        "id": "todo-2",
+        "title": "Replay me",
+        "completed": false
+      },
+      "expected": {
+        "status": 201,
+        "body": {
+          "id": "todo-2",
+          "title": "Replay me",
+          "completed": false
+        }
+      }
+    },
+    {
+      "id": "get-second",
+      "method": "GET",
+      "path": "/todos/todo-2",
+      "expected": {
+        "status": 200,
+        "body": {
+          "id": "todo-2",
+          "title": "Replay me",
+          "completed": false
+        }
+      }
+    },
+    {
+      "id": "complete-second",
+      "method": "PATCH",
+      "path": "/todos/todo-2",
+      "body": {
+        "completed": true
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "id": "todo-2",
+          "title": "Replay me",
+          "completed": true
+        }
+      }
+    },
+    {
+      "id": "delete-initial",
+      "method": "DELETE",
+      "path": "/todos/todo-1",
+      "expected": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "id": "list-final",
+      "method": "GET",
+      "path": "/todos",
+      "expected": {
+        "status": 200,
+        "body": [
+          {
+            "id": "todo-2",
+            "title": "Replay me",
+            "completed": true
+          }
+        ]
+      }
+    },
+    {
+      "id": "rate-limit-create",
+      "method": "POST",
+      "path": "/todos",
+      "body": {
+        "id": "todo-3",
+        "title": "This write must be blocked",
+        "completed": false
+      },
+      "inject": {
+        "kind": "http_429",
+        "retry_after": "1"
+      },
+      "expected": {
+        "status": 429,
+        "body": {
+          "error": {
+            "code": "rate_limited",
+            "message": "Too many requests; retry later"
+          }
+        }
+      }
+    },
+    {
+      "id": "check-rate-limit-no-write",
+      "method": "GET",
+      "path": "/todos/todo-3",
+      "expected": {
+        "status": 404,
+        "body": {
+          "error": {
+            "code": "not_found",
+            "message": "Resource not found"
+          }
+        }
+      }
+    },
+    {
+      "id": "drift-final-read",
+      "method": "GET",
+      "path": "/todos/todo-2",
+      "inject": {
+        "kind": "schema_drift",
+        "remove_fields": ["completed"],
+        "add_fields": {
+          "legacy_done": true
+        }
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "id": "todo-2",
+          "title": "Replay me",
+          "legacy_done": true
+        }
+      }
+    }
+  ],
+  "expected_final_state": {
+    "resources": {
+      "todos": {
+        "todo-2": {
+          "id": "todo-2",
+          "title": "Replay me",
+          "completed": true
+        }
+      }
+    }
+  }
+}

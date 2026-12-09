@@ -1,0 +1,204 @@
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value, json};
+
+use crate::spec::{Action, SimulatorSpec, State};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Request {
+    pub method: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<Value>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Response {
+    pub status: u16,
+    pub headers: BTreeMap<String, String>,
+    pub body: Value,
+}
+
+impl Response {
+    pub fn json(status: u16, body: Value) -> Self {
+        Self {
+            status,
+            headers: BTreeMap::from([("content-type".into(), "application/json".into())]),
+            body,
+        }
+    }
+
+    fn no_content() -> Self {
+        Self {
+            status: 204,
+            headers: BTreeMap::new(),
+            body: Value::Null,
+        }
+    }
+}
+
+/// A stateful simulator. Every instance owns its initial and current state.
+#[derive(Debug, Clone)]
+pub struct Engine {
+    spec: SimulatorSpec,
+    initial_state: State,
+    state: State,
+}
+
+impl Engine {
+    pub fn new(spec: SimulatorSpec) -> Self {
+        let initial_state = spec.initial_state.clone();
+        Self {
+            spec,
+            state: initial_state.clone(),
+            initial_state,
+        }
+    }
+
+    /// Returns an owned snapshot that later requests cannot mutate.
+    pub fn snapshot(&self) -> State {
+        self.state.clone()
+    }
+
+    /// Restores the exact state captured when this engine was created.
+    pub fn reset(&mut self) {
+        self.state = self.initial_state.clone();
+    }
+
+    /// Applies one request synchronously. Calls made in the same order produce
+    /// the same state transitions and responses.
+    pub fn handle(&mut self, request: Request) -> Response {
+        let route = self.spec.operations.iter().find_map(|operation| {
+            if operation.method != request.method {
+                return None;
+            }
+            match_path(&operation.path, &request.path).map(|id| (operation.clone(), id))
+        });
+        let Some((operation, id)) = route else {
+            return error_response(404, "route_not_found", "No operation matches this request");
+        };
+        let records = self
+            .state
+            .resources
+            .get_mut(&operation.resource)
+            .expect("validated operation resource must exist");
+
+        match operation.action {
+            Action::List => Response::json(200, Value::Array(records.values().cloned().collect())),
+            Action::Get => {
+                let id = id.expect("get routes have an ID");
+                match records.get(&id) {
+                    Some(record) => Response::json(200, record.clone()),
+                    None => error_response(404, "not_found", "Resource not found"),
+                }
+            }
+            Action::Create => {
+                let Some(mut object) = request.body.and_then(|body| body.as_object().cloned())
+                else {
+                    return error_response(422, "invalid_body", "Expected a JSON object body");
+                };
+                let Some(id) = object.get("id").and_then(Value::as_str).map(str::to_owned) else {
+                    return error_response(
+                        422,
+                        "invalid_id",
+                        "A new resource needs a non-empty string `id`",
+                    );
+                };
+                if id.is_empty() {
+                    return error_response(
+                        422,
+                        "invalid_id",
+                        "A new resource needs a non-empty string `id`",
+                    );
+                }
+                if records.contains_key(&id) {
+                    return error_response(409, "conflict", "Resource ID already exists");
+                }
+                let record = Value::Object(std::mem::take(&mut object));
+                records.insert(id, record.clone());
+                Response::json(201, record)
+            }
+            Action::Update => {
+                let id = id.expect("update routes have an ID");
+                let Some(patch) = request.body.and_then(|body| body.as_object().cloned()) else {
+                    return error_response(422, "invalid_body", "Expected a JSON object body");
+                };
+                if patch
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .is_some_and(|v| v != id)
+                {
+                    return error_response(422, "invalid_id", "Resource IDs cannot be changed");
+                }
+                let Some(record) = records.get_mut(&id) else {
+                    return error_response(404, "not_found", "Resource not found");
+                };
+                let object = record
+                    .as_object_mut()
+                    .expect("validated and created resources are objects");
+                merge_patch(object, patch);
+                Response::json(200, record.clone())
+            }
+            Action::Delete => {
+                let id = id.expect("delete routes have an ID");
+                match records.remove(&id) {
+                    Some(_) => Response::no_content(),
+                    None => error_response(404, "not_found", "Resource not found"),
+                }
+            }
+        }
+    }
+}
+
+fn merge_patch(record: &mut Map<String, Value>, patch: Map<String, Value>) {
+    for (key, value) in patch {
+        if key != "id" {
+            record.insert(key, value);
+        }
+    }
+}
+
+/// Matches a path and returns `Some(None)` for static routes or
+/// `Some(Some(id))` for routes ending in `{id}`.
+fn match_path(pattern: &str, path: &str) -> Option<Option<String>> {
+    let pattern_parts: Vec<_> = pattern.strip_prefix('/')?.split('/').collect();
+    let path_parts: Vec<_> = path.strip_prefix('/')?.split('/').collect();
+    if pattern_parts.len() != path_parts.len() {
+        return None;
+    }
+
+    let mut id = None;
+    for (pattern_part, path_part) in pattern_parts.into_iter().zip(path_parts) {
+        if pattern_part == "{id}" {
+            if path_part.is_empty() {
+                return None;
+            }
+            id = Some(path_part.to_owned());
+        } else if pattern_part != path_part {
+            return None;
+        }
+    }
+    Some(id)
+}
+
+pub(crate) fn error_response(status: u16, code: &str, message: &str) -> Response {
+    Response::json(status, json!({"error": {"code": code, "message": message}}))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::match_path;
+
+    #[test]
+    fn route_matching_distinguishes_static_and_id_paths() {
+        assert_eq!(match_path("/todos", "/todos"), Some(None));
+        assert_eq!(
+            match_path("/todos/{id}", "/todos/todo-1"),
+            Some(Some("todo-1".into()))
+        );
+        assert_eq!(match_path("/todos/{id}", "/todos"), None);
+        assert_eq!(match_path("/todos/{id}", "/todos/"), None);
+        assert_eq!(match_path("/todos", "/other"), None);
+    }
+}

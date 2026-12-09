@@ -1,0 +1,26 @@
+{
+  "format": "twin.trace/v1",
+  "name": "intentional-final-state-mismatch",
+  "requests": [
+    {
+      "id": "read-initial",
+      "method": "GET",
+      "path": "/todos",
+      "expected": {
+        "status": 200,
+        "body": [
+          {
+            "id": "todo-1",
+            "title": "Write a simulator spec",
+            "completed": false
+          }
+        ]
+      }
+    }
+  ],
+  "expected_final_state": {
+    "resources": {
+      "todos": {}
+    }
+  }
+}

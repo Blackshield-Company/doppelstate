@@ -1,0 +1,131 @@
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use thiserror::Error;
+
+use crate::engine::Request;
+use crate::spec::State;
+
+/// The request/response trace format understood by this version of Twin.
+pub const TRACE_FORMAT_V1: &str = "twin.trace/v1";
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trace {
+    pub format: String,
+    pub name: String,
+    pub requests: Vec<TraceRequest>,
+    pub expected_final_state: State,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TraceRequest {
+    pub id: String,
+    pub method: String,
+    pub path: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub body: Option<Value>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub inject: Option<Injection>,
+    pub expected: ExpectedResponse,
+}
+
+/// Deterministic faults attached to a single request.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+pub enum Injection {
+    /// Skips the engine and returns a rate-limit response without changing state.
+    #[serde(rename = "http_429")]
+    Http429 {
+        #[serde(default = "default_retry_after")]
+        retry_after: String,
+    },
+    /// Changes only the response object, never the stored resource.
+    SchemaDrift {
+        #[serde(default)]
+        remove_fields: Vec<String>,
+        #[serde(default)]
+        add_fields: BTreeMap<String, Value>,
+    },
+}
+
+fn default_retry_after() -> String {
+    "1".into()
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ExpectedResponse {
+    pub status: u16,
+    pub body: Value,
+}
+
+#[derive(Debug, Error)]
+pub enum TraceError {
+    #[error("invalid trace JSON: {0}")]
+    Json(#[from] serde_json::Error),
+    #[error("invalid trace: {0}")]
+    Invalid(String),
+}
+
+impl Trace {
+    pub fn from_json_str(input: &str) -> Result<Self, TraceError> {
+        let trace: Self = serde_json::from_str(input)?;
+        trace.validate()?;
+        Ok(trace)
+    }
+
+    pub fn validate(&self) -> Result<(), TraceError> {
+        if self.format != TRACE_FORMAT_V1 {
+            return Err(TraceError::Invalid(format!(
+                "unsupported trace format `{}`; expected `{TRACE_FORMAT_V1}`",
+                self.format
+            )));
+        }
+        if self.name.trim().is_empty() {
+            return Err(TraceError::Invalid("name must not be empty".into()));
+        }
+        if self.requests.is_empty() {
+            return Err(TraceError::Invalid(
+                "requests must contain at least one request".into(),
+            ));
+        }
+        let mut ids = BTreeSet::new();
+        for request in &self.requests {
+            if request.id.trim().is_empty() {
+                return Err(TraceError::Invalid("request IDs must not be empty".into()));
+            }
+            if !ids.insert(&request.id) {
+                return Err(TraceError::Invalid(format!(
+                    "duplicate request ID `{}`",
+                    request.id
+                )));
+            }
+            if request.method.trim().is_empty() || !request.path.starts_with('/') {
+                return Err(TraceError::Invalid(format!(
+                    "request `{}` needs a method and an absolute path",
+                    request.id
+                )));
+            }
+            if !(100..600).contains(&request.expected.status) {
+                return Err(TraceError::Invalid(format!(
+                    "request `{}` has an invalid expected HTTP status",
+                    request.id
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl TraceRequest {
+    pub(crate) fn as_request(&self) -> Request {
+        Request {
+            method: self.method.clone(),
+            path: self.path.clone(),
+            body: self.body.clone(),
+        }
+    }
+}

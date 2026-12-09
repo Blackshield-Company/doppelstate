@@ -1,0 +1,62 @@
+# Architecture
+
+Twin's scaffold is a synchronous Rust library with a thin CLI. It deliberately keeps capture, transport, persistence, and orchestration outside the core.
+
+## Components
+
+| Component | Responsibility |
+| --- | --- |
+| `src/spec.rs` | Parses and validates versioned simulator definitions and serializable resource state. |
+| `src/trace.rs` | Parses and validates versioned request/response traces and per-request injection data. |
+| `src/engine.rs` | Matches declared routes and applies ordered resource transitions to one owned state. |
+| `src/replay.rs` | Runs a trace from fresh initial state, applies injections, and records responses. |
+| `src/diff.rs` | Recursively compares JSON state with deterministic ordering and JSON Pointer paths. |
+| `src/compare.rs` | Combines response and final-state differences into one comparison report. |
+| `src/main.rs` | Loads local files and exposes `validate`, `replay`, and `compare`. |
+
+There is no global mutable state. `Engine` owns both an immutable-by-convention clone of the initial state and its current state. `snapshot()` returns an owned clone. `reset()` replaces current state with a fresh clone of initial state, so later transitions cannot mutate earlier snapshots or another engine.
+
+## Replay flow
+
+1. Parse and semantically validate the simulator spec.
+2. Parse and validate the trace, including its format identifier and unique request IDs.
+3. Construct a fresh engine from the spec's initial state.
+4. For each request in array order:
+   - an HTTP 429 injection short-circuits the engine;
+   - otherwise the engine applies the declared operation;
+   - schema drift transforms the response object only;
+   - actual status/body are checked and the response is recorded.
+5. Return actual final state. Comparison separately diffs it against the trace's complete expected final state.
+
+Response differences do not stop later requests. This preserves sequencing information and lets a report show cascading effects. Invalid drift targets stop replay with an error rather than silently ignoring requested behavior.
+
+## Determinism boundaries
+
+The current determinism argument is narrow and testable:
+
+- all state and route iteration that affects output uses ordered maps or trace order;
+- list responses are ordered by resource ID map key;
+- no wall clock, random number generator, process environment, networking, or filesystem access exists in the library engine;
+- faults are explicit trace data, not probabilistic events;
+- each replay starts from the same spec-owned initial state;
+- snapshots and resets clone state rather than sharing mutable references.
+
+The tests run identical traces against independent engines and compare both report values and serialized output. Reset tests also prove that one instance's additional writes do not leak into another instance.
+
+Determinism does **not** mean fidelity to a real provider. Twin only knows transitions declared by its small spec model.
+
+## State and comparison model
+
+State is a map of collection names to maps of string resource IDs and arbitrary JSON object records. Create, update, and delete operations mutate exactly one declared collection. Updates are shallow object merges. Resource IDs are immutable during update.
+
+Final-state comparison is structural. Objects and arrays are traversed recursively; differences are emitted in stable key/index order and classified as `changed`, `missing`, or `extra`. This avoids treating an absent value and an explicit JSON null as the same thing.
+
+## Current boundaries
+
+- No HTTP transport, request concurrency, persistence, query parsing, headers in expectations, or authentication.
+- No arbitrary user callbacks, scripts, providers, or generated timestamps.
+- No capture conversion or wireclaw ingestion.
+- Only HTTP 429 and object-response schema drift are built in.
+- Only exact expected response bodies and complete expected final state are supported.
+
+These boundaries keep the replay engine small enough to audit. Future adapters should translate into versioned data rather than adding external effects to `Engine`.

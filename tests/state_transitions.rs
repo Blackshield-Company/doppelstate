@@ -92,3 +92,105 @@ fn reset_restores_initial_state_and_instances_are_isolated() {
     assert_eq!(first.snapshot(), second.snapshot());
     assert_eq!(first.snapshot().resources["todos"].len(), 1);
 }
+
+#[test]
+fn create_rejects_empty_and_slash_containing_ids() {
+    for id in ["", "a/b"] {
+        let mut engine = engine();
+        let response = engine.handle(request(
+            "POST",
+            "/todos",
+            Some(json!({"id": id, "title": "Unroutable"})),
+        ));
+
+        assert_eq!(response.status, 422, "ID {id:?} should be rejected");
+        assert_eq!(response.body["error"]["code"], "invalid_id");
+        assert_eq!(engine.snapshot().resources["todos"].len(), 1);
+    }
+}
+
+#[test]
+fn valid_created_id_works_with_all_item_routes() {
+    let mut engine = engine();
+    let created = engine.handle(request(
+        "POST",
+        "/todos",
+        Some(json!({"id": "todo-2", "title": "Routable"})),
+    ));
+    assert_eq!(created.status, 201);
+
+    let fetched = engine.handle(request("GET", "/todos/todo-2", None));
+    assert_eq!(fetched.status, 200);
+    assert_eq!(fetched.body["id"], "todo-2");
+
+    let updated = engine.handle(request(
+        "PATCH",
+        "/todos/todo-2",
+        Some(json!({"title": "Updated"})),
+    ));
+    assert_eq!(updated.status, 200);
+    assert_eq!(updated.body["title"], "Updated");
+
+    let deleted = engine.handle(request("DELETE", "/todos/todo-2", None));
+    assert_eq!(deleted.status, 204);
+    assert_eq!(
+        engine.handle(request("GET", "/todos/todo-2", None)).status,
+        404
+    );
+}
+
+#[test]
+fn update_rejects_non_string_patch_id() {
+    let mut engine = engine();
+    let response = engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({"id": 42, "title": "Must not be applied"})),
+    ));
+
+    assert_eq!(response.status, 422);
+    assert_eq!(response.body["error"]["code"], "invalid_id");
+    assert_eq!(
+        response.body["error"]["message"],
+        "Resource IDs cannot be changed"
+    );
+    assert_eq!(
+        engine.snapshot().resources["todos"]["todo-1"]["title"],
+        "Write a simulator spec"
+    );
+}
+
+#[test]
+fn update_rejects_mismatched_string_patch_id() {
+    let mut engine = engine();
+    let response = engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({"id": "todo-2", "title": "Must not be applied"})),
+    ));
+
+    assert_eq!(response.status, 422);
+    assert_eq!(response.body["error"]["code"], "invalid_id");
+    assert_eq!(
+        engine.snapshot().resources["todos"]["todo-1"]["title"],
+        "Write a simulator spec"
+    );
+}
+
+#[test]
+fn update_accepts_matching_string_patch_id() {
+    let mut engine = engine();
+    let response = engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({"id": "todo-1", "title": "Updated"})),
+    ));
+
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body["id"], "todo-1");
+    assert_eq!(response.body["title"], "Updated");
+    assert_eq!(
+        engine.snapshot().resources["todos"]["todo-1"]["title"],
+        "Updated"
+    );
+}

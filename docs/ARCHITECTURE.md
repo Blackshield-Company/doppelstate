@@ -47,7 +47,7 @@ Determinism does **not** mean fidelity to a real provider. Doppelstate only know
 
 ## State and comparison model
 
-State is a map of collection names to maps of string resource IDs and arbitrary JSON object records. Create, update, and delete operations mutate exactly one declared collection. Updates are shallow object merges. Resource IDs are immutable during update.
+State is a map of collection names to maps of string resource IDs and arbitrary JSON object records. IDs are non-empty, slash-free single path segments in both initial state and create input. Create, update, and delete operations mutate exactly one declared collection. Updates use shallow top-level field replacement, not recursive JSON Merge Patch: nested objects are replaced wholesale and explicit null values are stored. Resource IDs are immutable during update; a supplied patch `id` must be a string matching the route ID.
 
 Final-state comparison is structural. Objects and arrays are traversed recursively; differences are emitted in stable key/index order and classified as `changed`, `missing`, or `extra`. This avoids treating an absent value and an explicit JSON null as the same thing.
 

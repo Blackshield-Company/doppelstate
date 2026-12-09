@@ -39,3 +39,77 @@ fn rejects_duplicate_routes_and_unknown_resource_references() {
         .expect_err("operations must reference an initial resource collection");
     assert!(error.to_string().contains("unknown resource"));
 }
+
+#[test]
+fn initial_state_rejects_empty_and_slash_containing_ids() {
+    for id in ["", "a/b"] {
+        let mut spec: serde_json::Value = serde_json::from_str(TODO_SPEC).unwrap();
+        let records = spec["initial_state"]["resources"]["todos"]
+            .as_object_mut()
+            .unwrap();
+        records.clear();
+        records.insert(id.into(), serde_json::json!({"id": id}));
+
+        let Err(error) = SimulatorSpec::from_json_str(&spec.to_string()) else {
+            panic!("initial-state ID {id:?} should be rejected");
+        };
+        assert!(
+            error.to_string().contains("non-empty single path segment"),
+            "unexpected error for ID {id:?}: {error}"
+        );
+    }
+}
+
+#[test]
+fn rejects_same_method_static_and_id_route_overlap() {
+    let mut spec: serde_json::Value = serde_json::from_str(TODO_SPEC).unwrap();
+    let mut static_route = spec["operations"][0].clone();
+    static_route["name"] = "list_special_todo".into();
+    static_route["path"] = "/todos/special".into();
+    spec["operations"]
+        .as_array_mut()
+        .unwrap()
+        .push(static_route);
+
+    let Err(error) = SimulatorSpec::from_json_str(&spec.to_string()) else {
+        panic!("an ambiguous static/{{id}} route overlap should be rejected");
+    };
+    assert!(
+        error.to_string().contains("ambiguous route"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn rejects_nonterminal_id_placeholders() {
+    let mut spec: serde_json::Value = serde_json::from_str(TODO_SPEC).unwrap();
+    let mut nonterminal = spec["operations"][0].clone();
+    nonterminal["name"] = "list_todo_details".into();
+    nonterminal["path"] = "/todos/{id}/details".into();
+    spec["operations"].as_array_mut().unwrap().push(nonterminal);
+
+    let Err(error) = SimulatorSpec::from_json_str(&spec.to_string()) else {
+        panic!("a nonterminal {{id}} placeholder should be rejected");
+    };
+    assert!(
+        error.to_string().contains("nonterminal `{id}`"),
+        "unexpected error: {error}"
+    );
+}
+
+#[test]
+fn rejects_multiple_id_placeholders() {
+    let mut spec: serde_json::Value = serde_json::from_str(TODO_SPEC).unwrap();
+    let mut multiple = spec["operations"][1].clone();
+    multiple["name"] = "get_todo_with_two_ids".into();
+    multiple["path"] = "/todos/{id}/{id}".into();
+    spec["operations"].as_array_mut().unwrap().push(multiple);
+
+    let Err(error) = SimulatorSpec::from_json_str(&spec.to_string()) else {
+        panic!("multiple {{id}} placeholders should be rejected");
+    };
+    assert!(
+        error.to_string().contains("multiple `{id}` placeholders"),
+        "unexpected error: {error}"
+    );
+}

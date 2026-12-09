@@ -3,7 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::spec::{Action, SimulatorSpec, State};
+use crate::spec::{Action, SimulatorSpec, State, is_valid_resource_id};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Request {
@@ -102,14 +102,14 @@ impl Engine {
                     return error_response(
                         422,
                         "invalid_id",
-                        "A new resource needs a non-empty string `id`",
+                        "A new resource needs a string `id` that is a non-empty single path segment without `/`",
                     );
                 };
-                if id.is_empty() {
+                if !is_valid_resource_id(&id) {
                     return error_response(
                         422,
                         "invalid_id",
-                        "A new resource needs a non-empty string `id`",
+                        "A new resource needs a string `id` that is a non-empty single path segment without `/`",
                     );
                 }
                 if records.contains_key(&id) {
@@ -126,8 +126,7 @@ impl Engine {
                 };
                 if patch
                     .get("id")
-                    .and_then(Value::as_str)
-                    .is_some_and(|v| v != id)
+                    .is_some_and(|patch_id| patch_id.as_str() != Some(id.as_str()))
                 {
                     return error_response(422, "invalid_id", "Resource IDs cannot be changed");
                 }

@@ -47,6 +47,11 @@ pub enum Action {
     Delete,
 }
 
+/// Resource IDs occupy exactly one non-empty item-route path segment.
+pub(crate) fn is_valid_resource_id(id: &str) -> bool {
+    !id.is_empty() && !id.contains('/')
+}
+
 #[derive(Debug, Error)]
 pub enum SpecError {
     #[error("invalid simulator JSON: {0}")]
@@ -85,6 +90,11 @@ impl SimulatorSpec {
                 ));
             }
             for (id, record) in records {
+                if !is_valid_resource_id(id) {
+                    return Err(SpecError::Invalid(format!(
+                        "initial resource ID {id:?} in collection `{collection}` must be a non-empty single path segment without `/`"
+                    )));
+                }
                 let object = record.as_object().ok_or_else(|| {
                     SpecError::Invalid(format!(
                         "initial resource `{collection}/{id}` must be a JSON object"
@@ -105,7 +115,7 @@ impl SimulatorSpec {
 
         let mut routes = BTreeSet::new();
         let mut names = BTreeSet::new();
-        for operation in &self.operations {
+        for (index, operation) in self.operations.iter().enumerate() {
             if operation.name.trim().is_empty() {
                 return Err(SpecError::Invalid(
                     "operation names must not be empty".into(),
@@ -129,6 +139,34 @@ impl SimulatorSpec {
                     operation.method, operation.path
                 )));
             }
+
+            let id_count = operation
+                .path
+                .split('/')
+                .filter(|part| *part == "{id}")
+                .count();
+            if id_count > 1 {
+                return Err(SpecError::Invalid(format!(
+                    "operation `{}` has multiple `{{id}}` placeholders",
+                    operation.name
+                )));
+            }
+            if id_count == 1 && !operation.path.ends_with("/{id}") {
+                return Err(SpecError::Invalid(format!(
+                    "operation `{}` has a nonterminal `{{id}}` placeholder; it must be the final path segment",
+                    operation.name
+                )));
+            }
+            if let Some(other) = self.operations[..index].iter().find(|other| {
+                other.method == operation.method
+                    && static_and_id_routes_overlap(&other.path, &operation.path)
+            }) {
+                return Err(SpecError::Invalid(format!(
+                    "ambiguous route `{} {}`: it overlaps `{} {}`",
+                    operation.method, operation.path, other.method, other.path
+                )));
+            }
+
             if !self
                 .initial_state
                 .resources
@@ -140,7 +178,7 @@ impl SimulatorSpec {
                 )));
             }
 
-            let has_id = operation.path.ends_with("/{id}");
+            let has_id = id_count == 1;
             let needs_id = matches!(
                 operation.action,
                 Action::Get | Action::Update | Action::Delete
@@ -154,4 +192,18 @@ impl SimulatorSpec {
         }
         Ok(())
     }
+}
+
+fn static_and_id_routes_overlap(first: &str, second: &str) -> bool {
+    let first_parts: Vec<_> = first.split('/').collect();
+    let second_parts: Vec<_> = second.split('/').collect();
+    let first_has_id = first_parts.contains(&"{id}");
+    let second_has_id = second_parts.contains(&"{id}");
+
+    first_has_id != second_has_id
+        && first_parts.len() == second_parts.len()
+        && first_parts
+            .into_iter()
+            .zip(second_parts)
+            .all(|(first, second)| first == second || first == "{id}" || second == "{id}")
 }

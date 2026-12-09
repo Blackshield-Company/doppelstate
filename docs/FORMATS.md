@@ -41,7 +41,7 @@ A spec declares its initial state and every route the engine may execute. See [`
 - `format`: exactly `doppelstate.simulator/v1`.
 - `name`: non-empty simulator name copied into replay reports.
 - `description`: optional human-readable text; it does not affect execution.
-- `initial_state.resources`: a non-empty map from collection names to resource maps. Resource maps are keyed by ID. Every record must be a JSON object whose string `id` equals its map key.
+- `initial_state.resources`: a non-empty map from collection names to resource maps. Resource maps are keyed by ID. Every record must be a JSON object whose string `id` equals its map key. IDs must be non-empty single path segments: empty IDs and IDs containing `/` are invalid.
 - `operations`: a non-empty ordered array. Operation names and method/path route pairs must be unique. Each operation references a declared collection.
 
 ### Operations
@@ -50,13 +50,21 @@ A spec declares its initial state and every route the engine may execute. See [`
 | --- | --- | --- |
 | `list` | `GET /todos` | Returns an array sorted by resource map key. |
 | `get` | `GET /todos/{id}` | Returns one record or a 404 response. |
-| `create` | `POST /todos` | Requires an object body with a new, non-empty string `id`; returns 201 or 409. |
-| `update` | `PATCH /todos/{id}` | Shallow-merges an object body into an existing record; IDs are immutable. |
+| `create` | `POST /todos` | Requires an object body with a new string `id` containing one non-empty, slash-free path segment; returns 201 or 409. |
+| `update` | `PATCH /todos/{id}` | Replaces supplied top-level fields in an existing record; IDs are immutable. |
 | `delete` | `DELETE /todos/{id}` | Removes an existing record and returns 204 with a null body. |
 
-`get`, `update`, and `delete` paths must end in `/{id}`; `list` and `create` paths must not. Methods and static path segments match exactly. Paths are local route keys, not URLs: there is no query parsing, percent decoding, host matching, or network listener.
+`get`, `update`, and `delete` paths must contain exactly one `{id}` placeholder as their final segment; `list` and `create` paths must not contain one. Nonterminal placeholders and multiple placeholders are validation errors. Methods and static path segments match exactly.
 
-Malformed JSON, unsupported versions, duplicate routes or names, unknown resource references, invalid initial records, and action/path mismatches are validation errors.
+For routes with the same method, a static route and an item-ID route are ambiguous—and therefore invalid—when they have the same number of segments and every static segment matches, because `{id}` also captures the static route's final segment. This check does not depend on declaration order. The collection route `/todos` plus the terminal item route `/todos/{id}` remains valid because their segment counts differ.
+
+Create applies the same ID rule as initial-state validation. A created ID therefore always fits the single non-empty segment captured by an item route.
+
+Update is **shallow field replacement, not recursive JSON Merge Patch (RFC 7396)**. Every supplied top-level field other than `id` is added or replaces the previous value. Nested objects are replaced wholesale, and an explicit JSON `null` is stored as null rather than deleting a field. If the body contains `id`, it must be a string equal to the route ID; a non-string or mismatched value returns `422 invalid_id`. An omitted `id` is allowed.
+
+Paths are local route keys, not URLs: there is no query parsing, percent decoding, host matching, or network listener.
+
+Malformed JSON, unsupported versions, duplicate routes or names, unknown resource references, invalid initial records or IDs, ambiguous route shapes, and action/path mismatches are validation errors.
 
 ## Request/response trace: `doppelstate.trace/v1`
 

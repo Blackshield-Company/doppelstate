@@ -1,3 +1,5 @@
+<p align="center"><img src=".github/assets/banner.png" alt="Doppelstate banner" width="100%"></p>
+
 # Doppelstate
 
 Doppelstate turns API behavior into small, stateful local simulators for AI agent development. It replays versioned JSON traces against deterministic resource state, injects declared failures, and compares expected with actual final state.

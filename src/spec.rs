@@ -52,6 +52,53 @@ pub(crate) fn is_valid_resource_id(id: &str) -> bool {
     !id.is_empty() && !id.contains('/')
 }
 
+/// Rejects a present non-object value at a position that the format documents
+/// as a JSON object.
+///
+/// Serde's derived struct deserializers also accept JSON arrays as positional
+/// fields, which would bypass field names and `deny_unknown_fields`. Readers
+/// call this on every struct-typed position before typed deserialization.
+/// Absent values are left to typed deserialization so missing-field errors
+/// keep their usual wording.
+pub(crate) fn require_object(value: Option<&Value>, pointer: &str) -> Result<(), String> {
+    match value {
+        None | Some(Value::Object(_)) => Ok(()),
+        Some(other) => {
+            let location = if pointer.is_empty() {
+                "the document root".to_owned()
+            } else {
+                format!("`{pointer}`")
+            };
+            Err(format!(
+                "{location} must be a JSON object, not {}",
+                json_kind(other)
+            ))
+        }
+    }
+}
+
+fn json_kind(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "a boolean",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a string",
+        Value::Array(_) => "an array",
+        Value::Object(_) => "an object",
+    }
+}
+
+fn check_spec_shape(value: &Value) -> Result<(), String> {
+    require_object(Some(value), "")?;
+    require_object(value.get("initial_state"), "/initial_state")?;
+    if let Some(Value::Array(operations)) = value.get("operations") {
+        for (index, operation) in operations.iter().enumerate() {
+            require_object(Some(operation), &format!("/operations/{index}"))?;
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Error)]
 pub enum SpecError {
     #[error("invalid simulator JSON: {0}")]
@@ -62,7 +109,13 @@ pub enum SpecError {
 
 impl SimulatorSpec {
     /// Parses and semantically validates a simulator specification.
+    ///
+    /// Only the documented object encoding is accepted; positional arrays in
+    /// place of the spec, its initial state, or an operation are rejected.
     pub fn from_json_str(input: &str) -> Result<Self, SpecError> {
+        let value: Value = serde_json::from_str(input)?;
+        check_spec_shape(&value).map_err(SpecError::Invalid)?;
+        // Deserialize from the text, not `value`, so errors keep line/column.
         let spec: Self = serde_json::from_str(input)?;
         spec.validate()?;
         Ok(spec)

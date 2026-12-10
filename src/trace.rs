@@ -5,7 +5,7 @@ use serde_json::Value;
 use thiserror::Error;
 
 use crate::engine::Request;
-use crate::spec::State;
+use crate::spec::{State, require_object};
 
 /// The request/response trace format understood by this version of Doppelstate.
 pub const TRACE_FORMAT_V1: &str = "doppelstate.trace/v1";
@@ -71,7 +71,15 @@ pub enum TraceError {
 }
 
 impl Trace {
+    /// Parses and validates a trace.
+    ///
+    /// Only the documented object encoding is accepted; positional arrays in
+    /// place of the trace, a request, an expectation, an injection, or the
+    /// expected final state are rejected.
     pub fn from_json_str(input: &str) -> Result<Self, TraceError> {
+        let value: Value = serde_json::from_str(input)?;
+        check_trace_shape(&value).map_err(TraceError::Invalid)?;
+        // Deserialize from the text, not `value`, so errors keep line/column.
         let trace: Self = serde_json::from_str(input)?;
         trace.validate()?;
         Ok(trace)
@@ -118,6 +126,23 @@ impl Trace {
         }
         Ok(())
     }
+}
+
+fn check_trace_shape(value: &Value) -> Result<(), String> {
+    require_object(Some(value), "")?;
+    require_object(value.get("expected_final_state"), "/expected_final_state")?;
+    if let Some(Value::Array(requests)) = value.get("requests") {
+        for (index, request) in requests.iter().enumerate() {
+            let pointer = format!("/requests/{index}");
+            require_object(Some(request), &pointer)?;
+            require_object(request.get("expected"), &format!("{pointer}/expected"))?;
+            // `"inject": null` deserializes as no injection.
+            if let Some(inject) = request.get("inject").filter(|inject| !inject.is_null()) {
+                require_object(Some(inject), &format!("{pointer}/inject"))?;
+            }
+        }
+    }
+    Ok(())
 }
 
 impl TraceRequest {

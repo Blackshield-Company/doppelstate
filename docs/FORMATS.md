@@ -4,6 +4,8 @@ Doppelstate currently has two input formats and one replay output format. Format
 
 All JSON object fields not documented for a format are rejected. Resource records themselves may contain arbitrary JSON fields.
 
+Every documented object must be written as a JSON object. Positional JSON arrays in place of a spec, initial state, operation, trace, request, expectation, injection, or expected final state are rejected rather than mapped to fields by position.
+
 ## Simulator spec: `doppelstate.simulator/v1`
 
 A spec declares its initial state and every route the engine may execute. See [`fixtures/todo.simulator.json`](../fixtures/todo.simulator.json) for the complete example.

@@ -1,0 +1,8 @@
+{
+  "format": "doppelstate.trace/v1",
+  "name": "positional-injection",
+  "requests": [
+    {"id": "list", "method": "GET", "path": "/todos", "inject": ["http_429", "7"], "expected": {"status": 429, "body": {}}}
+  ],
+  "expected_final_state": {"resources": {"todos": {"todo-1": {"id": "todo-1", "title": "Write a simulator spec", "completed": false}}}}
+}

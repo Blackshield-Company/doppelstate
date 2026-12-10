@@ -1,0 +1,6 @@
+[
+  "doppelstate.trace/v1",
+  "positional",
+  [{"id": "list", "method": "GET", "path": "/todos", "expected": {"status": 200, "body": []}}],
+  {"resources": {"todos": {}}}
+]

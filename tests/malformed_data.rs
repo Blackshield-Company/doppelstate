@@ -23,6 +23,19 @@ const INVALID_SPECS: &[(&str, &str)] = &[
     ("spec.empty-file.json", "EOF while parsing"),
     ("spec.truncated.json", "EOF while parsing"),
     ("spec.duplicate-field.json", "duplicate field `format`"),
+    // Struct positions must be objects, not positional arrays.
+    (
+        "spec.positional-root.json",
+        "the document root must be a JSON object, not an array",
+    ),
+    (
+        "spec.positional-initial-state.json",
+        "`/initial_state` must be a JSON object, not an array",
+    ),
+    (
+        "spec.positional-operation.json",
+        "`/operations/1` must be a JSON object, not an array",
+    ),
     // Unknown fields and identifiers.
     (
         "spec.unknown-top-level-field.json",
@@ -74,6 +87,31 @@ const INVALID_TRACES: &[(&str, &str)] = &[
     // JSON syntax and shape.
     ("trace.single-quoted.json", "key must be a string"),
     ("trace.trailing-document.json", "trailing characters"),
+    // Struct positions must be objects, not positional arrays or scalars.
+    (
+        "trace.positional-root.json",
+        "the document root must be a JSON object, not an array",
+    ),
+    (
+        "trace.positional-request.json",
+        "`/requests/0` must be a JSON object, not an array",
+    ),
+    (
+        "trace.positional-expected.json",
+        "`/requests/0/expected` must be a JSON object, not an array",
+    ),
+    (
+        "trace.positional-injection.json",
+        "`/requests/0/inject` must be a JSON object, not an array",
+    ),
+    (
+        "trace.scalar-injection.json",
+        "`/requests/0/inject` must be a JSON object, not a string",
+    ),
+    (
+        "trace.positional-final-state.json",
+        "`/expected_final_state` must be a JSON object, not an array",
+    ),
     // Unknown fields and identifiers.
     ("trace.unknown-top-level-field.json", "unknown field `seed`"),
     (
@@ -201,6 +239,15 @@ fn invalid_trace_fixtures_are_rejected_with_specific_errors() {
             "{name}: expected an error containing {expected:?}, got: {error}"
         );
     }
+}
+
+#[test]
+fn null_injection_is_still_accepted_as_no_injection() {
+    let mut trace: Value =
+        serde_json::from_str(include_str!("../fixtures/todo.trace.json")).unwrap();
+    trace["requests"][0]["inject"] = Value::Null;
+    let trace = Trace::from_json_str(&trace.to_string()).unwrap();
+    assert_eq!(trace.requests[0].inject, None);
 }
 
 #[test]

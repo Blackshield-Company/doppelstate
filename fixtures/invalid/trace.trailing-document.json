@@ -1,0 +1,2 @@
+{"format": "doppelstate.trace/v1", "name": "trailing", "requests": [], "expected_final_state": {"resources": {}}}
+{"extra": true}

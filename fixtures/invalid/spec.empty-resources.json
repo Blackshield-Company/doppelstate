@@ -1,0 +1,23 @@
+{
+  "format": "doppelstate.simulator/v1",
+  "name": "invalid-fixture",
+  "initial_state": {
+    "resources": {}
+  },
+  "operations": [
+    {
+      "name": "list_todos",
+      "method": "GET",
+      "path": "/todos",
+      "resource": "todos",
+      "action": "list"
+    },
+    {
+      "name": "get_todo",
+      "method": "GET",
+      "path": "/todos/{id}",
+      "resource": "todos",
+      "action": "get"
+    }
+  ]
+}

@@ -1,0 +1,35 @@
+{
+  "format": "doppelstate.trace/v1",
+  "name": "invalid-fixture",
+  "requests": [
+    {
+      "id": "list",
+      "method": "GET",
+      "path": "/todos",
+      "expected": {
+        "status": 200,
+        "body": [
+          {
+            "id": "todo-1",
+            "title": "Write a simulator spec",
+            "completed": false
+          }
+        ]
+      },
+      "inject": {
+        "kind": "timeout"
+      }
+    }
+  ],
+  "expected_final_state": {
+    "resources": {
+      "todos": {
+        "todo-1": {
+          "id": "todo-1",
+          "title": "Write a simulator spec",
+          "completed": false
+        }
+      }
+    }
+  }
+}

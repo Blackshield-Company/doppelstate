@@ -1,0 +1,15 @@
+{
+  "format": "doppelstate.simulator/v1",
+  "name": "invalid-fixture",
+  "initial_state": {
+    "resources": {
+      "todos": {
+        "todo-1": {
+          "id": "todo-1",
+          "title": "Seed"
+        }
+      }
+    }
+  },
+  "operations": []
+}

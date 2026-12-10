@@ -1,0 +1,4 @@
+{
+  "format": "doppelstate.simulator/v1",
+  "name": "truncated",
+  "initial_state": {

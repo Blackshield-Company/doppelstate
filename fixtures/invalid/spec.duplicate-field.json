@@ -1,0 +1,1 @@
+{"format": "doppelstate.simulator/v1", "format": "doppelstate.simulator/v1", "name": "dup", "initial_state": {"resources": {"todos": {}}}, "operations": [{"name": "list_todos", "method": "GET", "path": "/todos", "resource": "todos", "action": "list"}]}

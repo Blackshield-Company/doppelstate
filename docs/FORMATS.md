@@ -4,6 +4,10 @@ Doppelstate currently has two input formats and one replay output format. Format
 
 All JSON object fields not documented for a format are rejected. Resource records themselves may contain arbitrary JSON fields.
 
+Every documented object must be written as a JSON object. Positional JSON arrays in place of a spec, initial state, operation, trace, request, expectation, injection, or expected final state are rejected rather than mapped to fields by position.
+
+Resource state maps must not repeat keys. In `initial_state.resources` and `expected_final_state.resources`, a collection name that appears twice, or a resource ID that appears twice within one collection, is a load error rather than the last occurrence silently winning. Keys are compared after JSON string unescaping, so `"todo-1"` and `"todo-1"` are the same ID. The error names the key and the map as a JSON Pointer, for example ``duplicate resource ID `todo-1` in `/initial_state/resources/todos` ``. The same ID in two different collections is allowed. Fields inside a resource record are record data and are not covered by this rule.
+
 ## Simulator spec: `doppelstate.simulator/v1`
 
 A spec declares its initial state and every route the engine may execute. See [`fixtures/todo.simulator.json`](../fixtures/todo.simulator.json) for the complete example.
@@ -64,7 +68,7 @@ Update is **shallow field replacement, not recursive JSON Merge Patch (RFC 7396)
 
 Paths are local route keys, not URLs: there is no query parsing, percent decoding, host matching, or network listener.
 
-Malformed JSON, unsupported versions, duplicate routes or names, unknown resource references, invalid initial records or IDs, ambiguous route shapes, and action/path mismatches are validation errors.
+Malformed JSON, unsupported versions, duplicate routes or names, duplicate collection names or resource IDs, unknown resource references, invalid initial records or IDs, ambiguous route shapes, and action/path mismatches are validation errors.
 
 ## Request/response trace: `doppelstate.trace/v1`
 
@@ -113,7 +117,7 @@ A trace is an ordered sequence of requests, exact expected responses, and one co
 - `requests`: non-empty array, executed strictly in array order starting at sequence `0`. Request IDs must be non-empty and unique.
 - `method`, `path`, and optional `body`: the request passed to the engine.
 - `expected.status` and `expected.body`: compared exactly with the actual response. Headers are recorded but are not part of v1 response expectations.
-- `expected_final_state`: the complete expected state, not a patch. Comparison reports missing, extra, and changed values.
+- `expected_final_state`: the complete expected state, not a patch. Comparison reports missing, extra, and changed values. Collection names and resource IDs must be unique, just as in `initial_state`.
 
 A response mismatch is reported and replay continues. An invalid injection is a replay error because its expected behavior cannot be applied faithfully.
 

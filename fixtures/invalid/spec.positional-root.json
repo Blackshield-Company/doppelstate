@@ -1,0 +1,7 @@
+[
+  "doppelstate.simulator/v1",
+  "positional",
+  "",
+  [{"todos": {"todo-1": {"id": "todo-1"}}}],
+  [["list_todos", "GET", "/todos", "todos", "list"]]
+]

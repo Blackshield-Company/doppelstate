@@ -1,0 +1,8 @@
+{
+  "format": "doppelstate.simulator/v1",
+  "name": "positional-initial-state",
+  "initial_state": [{"todos": {"todo-1": {"id": "todo-1"}}}],
+  "operations": [
+    {"name": "list_todos", "method": "GET", "path": "/todos", "resource": "todos", "action": "list"}
+  ]
+}

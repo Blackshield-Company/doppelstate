@@ -96,7 +96,8 @@ fn diff_value(
     }
 }
 
-fn child_path(path: &str, key: &str) -> String {
+/// Appends `key` to an RFC 6901 JSON Pointer, escaping `~` and `/`.
+pub(crate) fn child_path(path: &str, key: &str) -> String {
     let escaped = key.replace('~', "~0").replace('/', "~1");
     format!("{path}/{escaped}")
 }

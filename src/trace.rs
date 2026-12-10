@@ -4,6 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::duplicates::find_duplicate_state_key;
 use crate::engine::Request;
 use crate::spec::{State, require_object};
 
@@ -75,10 +76,15 @@ impl Trace {
     ///
     /// Only the documented object encoding is accepted; positional arrays in
     /// place of the trace, a request, an expectation, an injection, or the
-    /// expected final state are rejected.
+    /// expected final state are rejected. Repeated collection names or
+    /// resource IDs in `expected_final_state.resources` are rejected instead
+    /// of letting the last occurrence win.
     pub fn from_json_str(input: &str) -> Result<Self, TraceError> {
         let value: Value = serde_json::from_str(input)?;
         check_trace_shape(&value).map_err(TraceError::Invalid)?;
+        if let Some(duplicate) = find_duplicate_state_key(input, "expected_final_state")? {
+            return Err(TraceError::Invalid(duplicate));
+        }
         // Deserialize from the text, not `value`, so errors keep line/column.
         let trace: Self = serde_json::from_str(input)?;
         trace.validate()?;

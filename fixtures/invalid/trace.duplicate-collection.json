@@ -1,0 +1,27 @@
+{
+  "format": "doppelstate.trace/v1",
+  "name": "invalid-fixture",
+  "requests": [
+    {
+      "id": "list",
+      "method": "GET",
+      "path": "/todos",
+      "expected": {
+        "status": 200,
+        "body": []
+      }
+    }
+  ],
+  "expected_final_state": {
+    "resources": {
+      "todos": {},
+      "todos": {
+        "todo-1": {
+          "id": "todo-1",
+          "title": "First",
+          "completed": false
+        }
+      }
+    }
+  }
+}

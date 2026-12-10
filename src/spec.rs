@@ -4,6 +4,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
+use crate::duplicates::find_duplicate_state_key;
+
 /// The only simulator-spec format understood by this version of Doppelstate.
 pub const SIMULATOR_FORMAT_V1: &str = "doppelstate.simulator/v1";
 
@@ -112,9 +114,14 @@ impl SimulatorSpec {
     ///
     /// Only the documented object encoding is accepted; positional arrays in
     /// place of the spec, its initial state, or an operation are rejected.
+    /// Repeated collection names or resource IDs in `initial_state.resources`
+    /// are rejected instead of letting the last occurrence win.
     pub fn from_json_str(input: &str) -> Result<Self, SpecError> {
         let value: Value = serde_json::from_str(input)?;
         check_spec_shape(&value).map_err(SpecError::Invalid)?;
+        if let Some(duplicate) = find_duplicate_state_key(input, "initial_state")? {
+            return Err(SpecError::Invalid(duplicate));
+        }
         // Deserialize from the text, not `value`, so errors keep line/column.
         let spec: Self = serde_json::from_str(input)?;
         spec.validate()?;

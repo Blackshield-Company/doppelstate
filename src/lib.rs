@@ -5,6 +5,7 @@
 
 pub mod compare;
 pub mod diff;
+mod duplicates;
 pub mod engine;
 pub mod replay;
 pub mod spec;

@@ -36,6 +36,15 @@ const INVALID_SPECS: &[(&str, &str)] = &[
         "spec.positional-operation.json",
         "`/operations/1` must be a JSON object, not an array",
     ),
+    // State maps must not repeat keys; the last occurrence must not win.
+    (
+        "spec.duplicate-resource-id.json",
+        "duplicate resource ID `todo-1` in `/initial_state/resources/todos`",
+    ),
+    (
+        "spec.duplicate-collection.json",
+        "duplicate resource collection `todos` in `/initial_state/resources`",
+    ),
     // Unknown fields and identifiers.
     (
         "spec.unknown-top-level-field.json",
@@ -111,6 +120,15 @@ const INVALID_TRACES: &[(&str, &str)] = &[
     (
         "trace.positional-final-state.json",
         "`/expected_final_state` must be a JSON object, not an array",
+    ),
+    // State maps must not repeat keys; the last occurrence must not win.
+    (
+        "trace.duplicate-resource-id.json",
+        "duplicate resource ID `todo-1` in `/expected_final_state/resources/todos`",
+    ),
+    (
+        "trace.duplicate-collection.json",
+        "duplicate resource collection `todos` in `/expected_final_state/resources`",
     ),
     // Unknown fields and identifiers.
     ("trace.unknown-top-level-field.json", "unknown field `seed`"),
@@ -281,6 +299,15 @@ fn cli_exits_2_with_no_stdout_for_invalid_inputs() {
             invalid_fixture("spec.unknown-action.json"),
         ],
         vec!["validate".into(), invalid_fixture("spec.truncated.json")],
+        vec![
+            "validate".into(),
+            invalid_fixture("spec.duplicate-resource-id.json"),
+        ],
+        vec![
+            "compare".into(),
+            spec.clone(),
+            invalid_fixture("trace.duplicate-resource-id.json"),
+        ],
         vec!["validate".into(), invalid_fixture("does-not-exist.json")],
         vec![
             "replay".into(),
@@ -502,5 +529,110 @@ fn schema_drift_applies_to_error_objects_but_never_to_state() {
             .unwrap()
             .response_differences
             .is_empty()
+    );
+}
+
+/// Replaces the `todos` collection body in the todo spec's raw text, keeping
+/// any repeated keys that a `Value` round-trip would collapse.
+fn spec_with_raw_resources(resources: &str) -> String {
+    format!(
+        r#"{{
+  "format": "doppelstate.simulator/v1",
+  "name": "duplicates",
+  "initial_state": {{ "resources": {resources} }},
+  "operations": [
+    {{ "name": "list", "method": "GET", "path": "/todos", "resource": "todos", "action": "list" }}
+  ]
+}}"#
+    )
+}
+
+#[test]
+fn duplicate_resource_id_in_initial_state_is_rejected() {
+    let spec = spec_with_raw_resources(
+        r#"{ "todos": { "a": { "id": "a" }, "b": { "id": "b" }, "a": { "id": "a" } } }"#,
+    );
+    let error = SimulatorSpec::from_json_str(&spec).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "invalid simulator spec: duplicate resource ID `a` in `/initial_state/resources/todos`"
+    );
+}
+
+#[test]
+fn duplicate_resource_id_in_expected_final_state_is_rejected() {
+    let trace = r#"{
+  "format": "doppelstate.trace/v1",
+  "name": "duplicates",
+  "requests": [
+    { "id": "list", "method": "GET", "path": "/todos", "expected": { "status": 200, "body": [] } }
+  ],
+  "expected_final_state": {
+    "resources": { "todos": { "x": { "id": "x" }, "x": { "id": "x", "completed": true } } }
+  }
+}"#;
+    let error = Trace::from_json_str(trace).unwrap_err();
+    assert_eq!(
+        error.to_string(),
+        "invalid trace: duplicate resource ID `x` in `/expected_final_state/resources/todos`"
+    );
+}
+
+#[test]
+fn escaped_spellings_of_the_same_id_are_duplicates() {
+    // `todo-1` decodes to `todo-1`.
+    let spec = spec_with_raw_resources(
+        r#"{ "todos": { "todo-1": { "id": "todo-1" }, "todo-1": { "id": "todo-1" } } }"#,
+    );
+    let error = SimulatorSpec::from_json_str(&spec).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("duplicate resource ID `todo-1` in `/initial_state/resources/todos`"),
+        "{error}"
+    );
+}
+
+#[test]
+fn duplicate_errors_escape_collection_names_as_json_pointers() {
+    let spec = spec_with_raw_resources(
+        r#"{ "todos": {}, "odd/key~1": { "r": { "id": "r" }, "r": { "id": "r" } } }"#,
+    );
+    let error = SimulatorSpec::from_json_str(&spec).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("duplicate resource ID `r` in `/initial_state/resources/odd~1key~01`"),
+        "{error}"
+    );
+}
+
+#[test]
+fn same_id_in_different_collections_and_repeated_keys_elsewhere_are_allowed() {
+    // The same ID in two collections is not a duplicate, and repeated keys
+    // inside a record are outside the state-map rule.
+    let spec = spec_with_raw_resources(
+        r#"{ "todos": { "a": { "id": "a", "title": "x", "title": "y" } }, "notes": { "a": { "id": "a" } } }"#,
+    );
+    let spec = SimulatorSpec::from_json_str(&spec).unwrap();
+    assert_eq!(spec.initial_state.resources.len(), 2);
+    assert_eq!(
+        spec.initial_state.resources["todos"]["a"]["title"],
+        json!("y")
+    );
+}
+
+#[test]
+fn cli_names_the_duplicate_id_and_prints_no_report() {
+    let output = cli(&[
+        "validate".into(),
+        invalid_fixture("spec.duplicate-resource-id.json"),
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    assert!(output.stdout.is_empty(), "a report was printed");
+    let stderr = String::from_utf8_lossy(&output.stderr);
+    assert!(
+        stderr.contains("duplicate resource ID `todo-1` in `/initial_state/resources/todos`"),
+        "{stderr}"
     );
 }

@@ -201,6 +201,29 @@ fn schemas_validate_collection_names_field_names_and_initial_records() {
 }
 
 #[test]
+fn empty_schema_maps_preserve_legacy_id_errors() {
+    let mut value = spec();
+    value["fields"]["notes"] = json!({});
+    let mut engine = Engine::new(SimulatorSpec::from_json_str(&value.to_string()).unwrap());
+    let initial = engine.snapshot();
+
+    let create = engine.handle(request("POST", "/notes", Some(json!({"title": "No ID"}))));
+    assert_eq!(create.status, 422);
+    assert_eq!(create.body["error"]["code"], "invalid_id");
+    assert!(create.body["error"].get("fields").is_none());
+
+    let update = engine.handle(request(
+        "PATCH",
+        "/notes/note-1",
+        Some(json!({"id": "note-2", "title": "Must not change"})),
+    ));
+    assert_eq!(update.status, 422);
+    assert_eq!(update.body["error"]["code"], "invalid_id");
+    assert!(update.body["error"].get("fields").is_none());
+    assert_eq!(engine.snapshot(), initial);
+}
+
+#[test]
 fn schemas_reject_unknown_rule_shapes_and_types() {
     let mut unknown = spec();
     unknown["fields"]["notes"]["title"]["minimum"] = json!(1);

@@ -167,7 +167,12 @@ impl Engine {
                     .and_then(Value::as_str)
                     .map(str::to_owned)
                     .filter(|id| is_valid_resource_id(id));
-                if let Some(rules) = self.spec.fields.get(&operation.resource) {
+                if let Some(rules) = self
+                    .spec
+                    .fields
+                    .get(&operation.resource)
+                    .filter(|rules| !rules.is_empty())
+                {
                     let mut errors = Vec::new();
                     if valid_id.is_none() {
                         errors.push(invalid_id());
@@ -212,7 +217,12 @@ impl Engine {
                 let valid_patch_id = patch
                     .get("id")
                     .is_none_or(|patch_id| patch_id.as_str() == Some(id.as_str()));
-                if let Some(rules) = self.spec.fields.get(&operation.resource) {
+                if let Some(rules) = self
+                    .spec
+                    .fields
+                    .get(&operation.resource)
+                    .filter(|rules| !rules.is_empty())
+                {
                     let mut errors = Vec::new();
                     if !valid_patch_id {
                         errors.push(invalid_id());

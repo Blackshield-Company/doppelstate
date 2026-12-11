@@ -5,8 +5,9 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use doppelstate::capture::Capture;
 use doppelstate::capture::{
-    CAPTURE_FORMAT_V1, MAX_CAPTURE_BYTES, MAX_CAPTURE_ENTRIES, MAX_CAPTURE_HEADERS, REDACTED,
-    convert_capture, write_converted_trace,
+    CAPTURE_FORMAT_V1, CaptureError, MAX_CAPTURE_BODY_DEPTH, MAX_CAPTURE_BYTES,
+    MAX_CAPTURE_ENTRIES, MAX_CAPTURE_HEADERS, MAX_CONVERTED_TRACE_BYTES, REDACTED, convert_capture,
+    write_converted_trace,
 };
 use doppelstate::spec::SimulatorSpec;
 use doppelstate::trace::Trace;
@@ -41,6 +42,12 @@ fn entry() -> Value {
         "request": {"method": "GET", "path": "/notes"},
         "response": {"status": 200, "body": []}
     })
+}
+
+fn raw_capture(request_body: &str, response_body: &str) -> String {
+    format!(
+        r#"{{"format":"{CAPTURE_FORMAT_V1}","name":"x","entries":[{{"request":{{"method":"POST","path":"/notes","body":{request_body}}},"response":{{"status":200,"body":{response_body}}}}}]}}"#
+    )
 }
 
 #[test]
@@ -193,6 +200,112 @@ fn malformed_and_oversized_captures_are_rejected_deterministically() {
     }
     let oversized = " ".repeat(MAX_CAPTURE_BYTES + 1);
     assert!(Capture::from_json_str(&oversized).is_err());
+}
+
+#[test]
+fn capture_bodies_enforce_the_nesting_depth_limit() {
+    let nested = |depth| (0..depth).fold(json!(0), |value, _| json!([value]));
+    let accepted = raw_capture(
+        &nested(MAX_CAPTURE_BODY_DEPTH).to_string(),
+        &nested(MAX_CAPTURE_BODY_DEPTH).to_string(),
+    );
+    Capture::from_json_str(&accepted).unwrap();
+
+    let rejected = raw_capture(
+        &nested(MAX_CAPTURE_BODY_DEPTH + 1).to_string(),
+        &json!([]).to_string(),
+    );
+    let error = Capture::from_json_str(&rejected).unwrap_err();
+    assert!(error.to_string().contains("nesting limit"), "{error}");
+}
+
+#[test]
+fn duplicate_keys_are_rejected_in_request_and_response_bodies() {
+    for input in [
+        raw_capture(r#"{"title":"first","title":"second"}"#, "{}"),
+        raw_capture("{}", r#"{"nested":[{"key":1,"key":2}]}"#),
+    ] {
+        let error = Capture::from_json_str(&input).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("duplicate JSON key in capture body"),
+            "{error}"
+        );
+    }
+}
+
+#[test]
+fn capture_errors_escape_explicit_values_and_omit_serde_input_values() {
+    let control = "bad\n\u{1b}[31m";
+    let input = json!({
+        "format": control,
+        "name": "x",
+        "entries": [entry()]
+    });
+    let error = Capture::from_json_str(&input.to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(!error.contains('\n'));
+    assert!(!error.contains('\u{1b}'));
+    assert!(error.contains("\\n\\u{1b}[31m"), "{error}");
+
+    let secret = "Bearer do-not-echo-this-value";
+    let input =
+        raw_capture("{}", "null").replace(r#""status":200"#, &format!(r#""status":"{secret}""#));
+    let error = Capture::from_json_str(&input).unwrap_err().to_string();
+    assert!(!error.contains(secret), "{error}");
+    assert!(error.contains("line"), "{error}");
+
+    let long_name = format!("{}\n", "x".repeat(500));
+    let mut invalid_header = entry();
+    invalid_header["request"]["headers"] = json!([{"name": long_name, "value": "safe"}]);
+    let input = json!({
+        "format": CAPTURE_FORMAT_V1,
+        "name": "x",
+        "entries": [invalid_header]
+    });
+    let error = Capture::from_json_str(&input.to_string())
+        .unwrap_err()
+        .to_string();
+    assert!(error.len() < 300, "{error}");
+}
+
+#[test]
+fn converted_trace_stops_at_the_output_limit_before_creating_a_file() {
+    let directory = test_dir("output-limit");
+    let output = directory.join("trace.json");
+    let mut trace = Trace::from_json_str(GOLDEN).unwrap();
+    trace.requests[0].expected.body = Value::String("x".repeat(MAX_CONVERTED_TRACE_BYTES));
+    let error = write_converted_trace(&output, &trace).unwrap_err();
+    assert!(matches!(error, CaptureError::OutputTooLarge));
+    assert!(!output.exists());
+    fs::remove_dir_all(directory).unwrap();
+}
+
+#[test]
+fn cli_checks_capture_length_before_decoding_utf8() {
+    let directory = test_dir("input-limit");
+    let capture = directory.join("capture.json");
+    let output = directory.join("trace.json");
+    let mut bytes = vec![b' '; MAX_CAPTURE_BYTES];
+    bytes.push(0xff);
+    fs::write(&capture, bytes).unwrap();
+    let result = Command::new(env!("CARGO_BIN_EXE_doppelstate"))
+        .arg("convert-capture")
+        .arg(capture)
+        .arg("--spec")
+        .arg(fixture("notes.simulator.json"))
+        .arg("--output")
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert_eq!(result.status.code(), Some(2));
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("capture input exceeds"), "{stderr}");
+    assert!(!stderr.contains("UTF-8"), "{stderr}");
+    assert!(!output.exists());
+    fs::remove_dir_all(directory).unwrap();
 }
 
 #[test]

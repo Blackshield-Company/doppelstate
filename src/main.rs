@@ -176,9 +176,9 @@ fn read_capture(path: &Path) -> Result<Capture, CliError> {
         path: path.to_path_buf(),
         source,
     })?;
-    let mut input = String::new();
+    let mut input = Vec::new();
     file.take(MAX_CAPTURE_BYTES as u64 + 1)
-        .read_to_string(&mut input)
+        .read_to_end(&mut input)
         .map_err(|source| CliError::Read {
             path: path.to_path_buf(),
             source,
@@ -186,5 +186,9 @@ fn read_capture(path: &Path) -> Result<Capture, CliError> {
     if input.len() > MAX_CAPTURE_BYTES {
         return Err(CaptureError::InputTooLarge.into());
     }
+    let input = String::from_utf8(input).map_err(|error| CliError::Read {
+        path: path.to_path_buf(),
+        source: io::Error::new(io::ErrorKind::InvalidData, error),
+    })?;
     Ok(Capture::from_json_str(&input)?)
 }

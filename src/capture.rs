@@ -1,10 +1,12 @@
 use std::collections::BTreeSet;
+use std::fmt;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
-use serde::Deserialize;
-use serde_json::Value;
+use serde::de::{Error as _, MapAccess, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer};
+use serde_json::{Map, Value};
 use thiserror::Error;
 
 use crate::engine::{Engine, Request};
@@ -16,7 +18,10 @@ pub const MAX_CAPTURE_BYTES: usize = 4 * 1024 * 1024;
 pub const MAX_CAPTURE_ENTRIES: usize = 1024;
 pub const MAX_CAPTURE_HEADERS: usize = 128;
 pub const MAX_CONVERTED_TRACE_BYTES: usize = 16 * 1024 * 1024;
+pub const MAX_CAPTURE_BODY_DEPTH: usize = 32;
 pub const REDACTED: &str = "[redacted]";
+const DUPLICATE_BODY_ERROR: &str = "duplicate JSON key in capture body";
+const MAX_ERROR_VALUE_CHARS: usize = 80;
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -40,7 +45,7 @@ struct CaptureRequest {
     path: String,
     #[serde(default)]
     headers: Vec<CaptureHeader>,
-    #[serde(default)]
+    #[serde(default, deserialize_with = "deserialize_optional_body")]
     body: Option<Value>,
 }
 
@@ -55,6 +60,7 @@ struct CaptureHeader {
 #[serde(deny_unknown_fields)]
 struct CaptureResponse {
     status: u16,
+    #[serde(deserialize_with = "deserialize_body")]
     body: Value,
 }
 
@@ -72,6 +78,10 @@ pub enum CaptureError {
     OutputTooLarge,
     #[error("invalid capture JSON: {0}")]
     Json(#[from] serde_json::Error),
+    #[error("invalid capture JSON at line {line}, column {column}")]
+    Parse { line: usize, column: usize },
+    #[error("could not serialize converted trace: {0}")]
+    Serialize(serde_json::Error),
     #[error("invalid capture: {0}")]
     Invalid(String),
     #[error(transparent)]
@@ -91,9 +101,15 @@ impl Capture {
         if input.len() > MAX_CAPTURE_BYTES {
             return Err(CaptureError::InputTooLarge);
         }
-        let value: Value = serde_json::from_str(input)?;
+        let value: Value = serde_json::from_str(input).map_err(parse_json_error)?;
         check_capture_shape(&value).map_err(CaptureError::Invalid)?;
-        let capture: Self = serde_json::from_str(input)?;
+        let capture: Self = serde_json::from_str(input).map_err(|error| {
+            if error.to_string().contains(DUPLICATE_BODY_ERROR) {
+                CaptureError::Invalid(DUPLICATE_BODY_ERROR.into())
+            } else {
+                parse_json_error(error)
+            }
+        })?;
         capture.validate()?;
         Ok(capture)
     }
@@ -101,8 +117,8 @@ impl Capture {
     fn validate(&self) -> Result<(), CaptureError> {
         if self.format != CAPTURE_FORMAT_V1 {
             return Err(CaptureError::Invalid(format!(
-                "unsupported capture format `{}`; expected `{CAPTURE_FORMAT_V1}`",
-                self.format
+                "unsupported capture format {}; expected `{CAPTURE_FORMAT_V1}`",
+                debug_excerpt(&self.format)
             )));
         }
         if self.name.trim().is_empty() {
@@ -136,6 +152,20 @@ impl Capture {
                     "entry {index} needs a visible-ASCII origin-form request path without a fragment"
                 )));
             }
+            if request
+                .body
+                .as_ref()
+                .is_some_and(|body| !body_within_depth_limit(body))
+            {
+                return Err(CaptureError::Invalid(format!(
+                    "entry {index} request body exceeds the {MAX_CAPTURE_BODY_DEPTH}-level nesting limit"
+                )));
+            }
+            if !body_within_depth_limit(&entry.response.body) {
+                return Err(CaptureError::Invalid(format!(
+                    "entry {index} response body exceeds the {MAX_CAPTURE_BODY_DEPTH}-level nesting limit"
+                )));
+            }
             if request.headers.len() > MAX_CAPTURE_HEADERS {
                 return Err(CaptureError::Invalid(format!(
                     "entry {index} exceeds the {MAX_CAPTURE_HEADERS}-header limit"
@@ -145,14 +175,14 @@ impl Capture {
             for header in &request.headers {
                 if !is_header_name(&header.name) {
                     return Err(CaptureError::Invalid(format!(
-                        "entry {index} has an invalid header name `{}`",
-                        header.name
+                        "entry {index} has an invalid header name {}",
+                        debug_excerpt(&header.name)
                     )));
                 }
                 if !names.insert(header.name.to_ascii_lowercase()) {
                     return Err(CaptureError::Invalid(format!(
-                        "entry {index} repeats header `{}` ignoring ASCII case",
-                        header.name
+                        "entry {index} repeats header {} ignoring ASCII case",
+                        debug_excerpt(&header.name)
                     )));
                 }
                 if header
@@ -161,8 +191,8 @@ impl Capture {
                     .any(|character| character.is_control() && character != '\t')
                 {
                     return Err(CaptureError::Invalid(format!(
-                        "entry {index} header `{}` contains a control character",
-                        header.name
+                        "entry {index} header {} contains a control character",
+                        debug_excerpt(&header.name)
                     )));
                 }
             }
@@ -238,11 +268,17 @@ pub fn convert_capture(
 
 pub fn write_converted_trace(path: &Path, trace: &Trace) -> Result<(), CaptureError> {
     trace.validate()?;
-    let mut output = serde_json::to_vec_pretty(trace)?;
-    output.push(b'\n');
-    if output.len() > MAX_CONVERTED_TRACE_BYTES {
+    let mut output = LimitedVec::new(MAX_CONVERTED_TRACE_BYTES);
+    if let Err(error) = serde_json::to_writer_pretty(&mut output, trace) {
+        if output.exceeded {
+            return Err(CaptureError::OutputTooLarge);
+        }
+        return Err(CaptureError::Serialize(error));
+    }
+    if output.write_all(b"\n").is_err() {
         return Err(CaptureError::OutputTooLarge);
     }
+    let output = output.buf;
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -264,6 +300,79 @@ pub fn write_converted_trace(path: &Path, trace: &Trace) -> Result<(), CaptureEr
         });
     }
     Ok(())
+}
+
+struct LimitedVec {
+    buf: Vec<u8>,
+    limit: usize,
+    exceeded: bool,
+}
+
+impl LimitedVec {
+    fn new(limit: usize) -> Self {
+        Self {
+            buf: Vec::new(),
+            limit,
+            exceeded: false,
+        }
+    }
+}
+
+impl Write for LimitedVec {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        if bytes.len() > self.limit.saturating_sub(self.buf.len()) {
+            self.exceeded = true;
+            return Err(io::Error::other("converted trace output limit exceeded"));
+        }
+        self.buf.extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        Ok(())
+    }
+}
+
+fn parse_json_error(error: serde_json::Error) -> CaptureError {
+    CaptureError::Parse {
+        line: error.line(),
+        column: error.column(),
+    }
+}
+
+fn debug_excerpt(value: &str) -> String {
+    let mut chars = value.chars();
+    let mut excerpt = chars
+        .by_ref()
+        .take(MAX_ERROR_VALUE_CHARS)
+        .collect::<String>();
+    if chars.next().is_some() {
+        excerpt.push('…');
+    }
+    format!("{excerpt:?}")
+}
+
+fn body_within_depth_limit(value: &Value) -> bool {
+    let mut pending = vec![(value, 0_usize)];
+    while let Some((value, depth)) = pending.pop() {
+        let depth = match value {
+            Value::Object(_) | Value::Array(_) => depth + 1,
+            _ => continue,
+        };
+        if depth > MAX_CAPTURE_BODY_DEPTH {
+            return false;
+        }
+        match value {
+            Value::Object(object) => {
+                pending.extend(object.values().map(|value| (value, depth)));
+            }
+            Value::Array(array) => {
+                pending.extend(array.iter().map(|value| (value, depth)));
+            }
+            _ => unreachable!(),
+        }
+    }
+    true
 }
 
 fn check_capture_shape(value: &Value) -> Result<(), String> {
@@ -288,6 +397,107 @@ fn check_capture_shape(value: &Value) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+fn deserialize_optional_body<'de, D>(deserializer: D) -> Result<Option<Value>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    Option::<UniqueValue>::deserialize(deserializer).map(|value| value.map(|value| value.0))
+}
+
+fn deserialize_body<'de, D>(deserializer: D) -> Result<Value, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    UniqueValue::deserialize(deserializer).map(|value| value.0)
+}
+
+struct UniqueValue(Value);
+
+impl<'de> Deserialize<'de> for UniqueValue {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_any(UniqueValueVisitor).map(Self)
+    }
+}
+
+struct UniqueValueVisitor;
+
+impl<'de> Visitor<'de> for UniqueValueVisitor {
+    type Value = Value;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+        formatter.write_str("a JSON value with unique object keys")
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Self::Value, E> {
+        Ok(Value::Bool(value))
+    }
+
+    fn visit_i64<E>(self, value: i64) -> Result<Self::Value, E> {
+        Ok(Value::from(value))
+    }
+
+    fn visit_u64<E>(self, value: u64) -> Result<Self::Value, E> {
+        Ok(Value::from(value))
+    }
+
+    fn visit_f64<E>(self, value: f64) -> Result<Self::Value, E> {
+        Ok(Value::from(value))
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Self::Value, E> {
+        Ok(Value::String(value.to_owned()))
+    }
+
+    fn visit_string<E>(self, value: String) -> Result<Self::Value, E> {
+        Ok(Value::String(value))
+    }
+
+    fn visit_unit<E>(self) -> Result<Self::Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_none<E>(self) -> Result<Self::Value, E> {
+        Ok(Value::Null)
+    }
+
+    fn visit_some<D>(self, deserializer: D) -> Result<Self::Value, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        UniqueValue::deserialize(deserializer).map(|value| value.0)
+    }
+
+    fn visit_seq<A>(self, mut sequence: A) -> Result<Self::Value, A::Error>
+    where
+        A: SeqAccess<'de>,
+    {
+        let mut values = Vec::new();
+        while let Some(value) = sequence.next_element::<UniqueValue>()? {
+            values.push(value.0);
+        }
+        Ok(Value::Array(values))
+    }
+
+    fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+    where
+        A: MapAccess<'de>,
+    {
+        let mut values = Map::new();
+        let mut names = BTreeSet::new();
+        while let Some(name) = map.next_key::<String>()? {
+            if !names.insert(name.clone()) {
+                return Err(A::Error::custom(DUPLICATE_BODY_ERROR));
+            }
+            let value = map.next_value::<UniqueValue>()?;
+            values.insert(name, value.0);
+        }
+        Ok(Value::Object(values))
+    }
 }
 
 fn is_sensitive(name: &str) -> bool {

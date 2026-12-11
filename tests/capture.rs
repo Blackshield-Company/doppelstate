@@ -150,6 +150,120 @@ fn conversion_redacts_headers_queries_and_nested_request_and_response_fields() {
 }
 
 #[test]
+fn normalized_redaction_covers_each_credential_family_without_touching_path_segments() {
+    let header_names = [
+        "X-Auth-Token",
+        "X-CSRF-Token",
+        "X-Amz-Security-Token",
+        "Private-Token",
+        "X-Vault-Token",
+        "X-Goog-Api-Key",
+        "X-Jwt",
+        "X-Client-Secret",
+        "X-Password",
+        "X-Signature",
+        "X-Request-Id",
+    ];
+    let body_names = [
+        "api_token",
+        "auth_token",
+        "jwt",
+        "private_key",
+        "client_secret",
+        "user_password_hash",
+        "authorization",
+        "signature",
+        "sig",
+        "key",
+        "safe",
+    ];
+    let query_names = [
+        "key",
+        "sig",
+        "signature",
+        "X-Amz-Signature",
+        "api_token",
+        "auth_token",
+        "jwt",
+        "private_key",
+        "password",
+        "client_secret",
+        "safe",
+    ];
+    let headers = header_names
+        .iter()
+        .map(|name| json!({"name": name, "value": format!("do-not-leak-{name}")}))
+        .collect::<Vec<_>>();
+    let mut body = serde_json::Map::new();
+    for name in body_names {
+        body.insert(name.into(), json!(format!("do-not-leak-{name}")));
+    }
+    let query = query_names
+        .iter()
+        .map(|name| format!("{name}=do-not-leak-{name}"))
+        .collect::<Vec<_>>()
+        .join("&");
+    let input = json!({
+        "format": CAPTURE_FORMAT_V1,
+        "name": "redaction-families",
+        "entries": [{
+            "request": {
+                "method": "POST",
+                "path": format!("/hooks/do-not-redact-path-segment?{query}"),
+                "headers": headers,
+                "body": body
+            },
+            "response": {"status": 200, "body": {"safe": "kept"}}
+        }]
+    });
+    let conversion = convert_capture(
+        &Capture::from_json_str(&input.to_string()).unwrap(),
+        &spec(),
+    )
+    .unwrap();
+    let request = &conversion.trace.requests[0];
+    assert_eq!(conversion.redactions, 30);
+    for name in header_names {
+        let expected = if name == "X-Request-Id" {
+            "do-not-leak-X-Request-Id"
+        } else {
+            REDACTED
+        };
+        assert_eq!(request.headers[name], expected, "{name}");
+    }
+    for name in body_names {
+        let expected = if name == "safe" {
+            "do-not-leak-safe"
+        } else {
+            REDACTED
+        };
+        assert_eq!(request.body.as_ref().unwrap()[name], expected, "{name}");
+    }
+    for name in query_names {
+        let expected = if name == "safe" {
+            "safe=do-not-leak-safe".to_owned()
+        } else {
+            format!("{name}={REDACTED}")
+        };
+        assert!(
+            request.path.contains(&expected),
+            "{}: {expected}",
+            request.path
+        );
+    }
+    assert!(
+        request
+            .path
+            .starts_with("/hooks/do-not-redact-path-segment?")
+    );
+    assert!(
+        !serde_json::to_string(&conversion.trace)
+            .unwrap()
+            .contains("do-not-leak-X-Auth-Token")
+    );
+}
+
+#[test]
 fn malformed_and_oversized_captures_are_rejected_deterministically() {
     let mut cases = vec![
         json!({"format": "other", "name": "x", "entries": [entry()]}),

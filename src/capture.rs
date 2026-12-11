@@ -501,29 +501,34 @@ impl<'de> Visitor<'de> for UniqueValueVisitor {
 }
 
 fn is_sensitive(name: &str) -> bool {
-    let normalized = name.to_ascii_lowercase().replace('-', "_");
+    let normalized = name
+        .chars()
+        .map(|character| {
+            if character.is_ascii_alphanumeric() {
+                character.to_ascii_lowercase()
+            } else {
+                '_'
+            }
+        })
+        .collect::<String>();
     matches!(
         normalized.as_str(),
-        "authorization"
-            | "proxy_authorization"
-            | "cookie"
-            | "set_cookie"
-            | "x_api_key"
-            | "api_key"
-            | "apikey"
-            | "access_token"
-            | "refresh_token"
-            | "id_token"
-            | "token"
-            | "password"
-            | "passwd"
-            | "secret"
-            | "client_secret"
-            | "credential"
-            | "credentials"
-            | "session"
-            | "session_id"
-    )
+        "cookie" | "set_cookie" | "session" | "session_id" | "key" | "sig"
+    ) || normalized.ends_with("_key")
+        || normalized.ends_with("_sig")
+        || normalized.ends_with("apikey")
+        || [
+            "token",
+            "secret",
+            "password",
+            "passwd",
+            "auth",
+            "signature",
+            "jwt",
+            "credential",
+        ]
+        .iter()
+        .any(|needle| normalized.contains(needle))
 }
 
 fn redact_json(value: &mut Value) -> usize {

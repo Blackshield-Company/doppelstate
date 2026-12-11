@@ -9,6 +9,7 @@ Doppelstate is an experimental scaffold. This roadmap describes possible directi
 - [x] Exact response expectations and structural final-state comparison.
 - [x] Data-driven HTTP 429 and response-only schema drift.
 - [x] Local todo fixture, CLI validation/replay/comparison, and regression tests.
+- [x] Machine-readable replay effects, initial-to-final differences, and a canonical behavior-only plan hash.
 
 ## Near-term core hardening
 

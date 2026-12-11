@@ -26,11 +26,11 @@ Requires a Rust toolchain with Cargo.
 ```sh
 cargo build
 cargo run --quiet -- validate fixtures/todo.simulator.json
-cargo run --quiet -- replay fixtures/todo.simulator.json fixtures/todo.trace.json
+cargo run --quiet -- replay --report json fixtures/todo.simulator.json fixtures/todo.trace.json
 cargo run --quiet -- compare fixtures/todo.simulator.json fixtures/todo.trace.json
 ```
 
-`replay` writes a `doppelstate.replay/v1` JSON report to stdout. `compare` writes both expected and actual final state plus any response or state differences. Commands exit with:
+`replay --report json` writes a `doppelstate.replay/v1` JSON report to stdout (JSON is also the default when `--report` is omitted). The report includes ordered responses, per-request state effects, an initial-to-final diff, and a stable canonical plan hash. `compare` writes both expected and actual final state plus any response or state differences. Commands exit with:
 
 - `0`: validation succeeded, or replay/comparison matched expectations;
 - `1`: a replay or comparison completed but found differences;

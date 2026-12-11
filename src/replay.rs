@@ -4,7 +4,9 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use thiserror::Error;
 
+use crate::diff::{StateDifference, compare_states};
 use crate::engine::{Engine, Response};
+use crate::hash::{fnv1a64, hex_u64};
 use crate::spec::{SimulatorSpec, State};
 use crate::trace::{Injection, Trace};
 
@@ -15,8 +17,11 @@ pub struct ReplayReport {
     pub format: String,
     pub simulator: String,
     pub trace: String,
+    pub plan_hash: String,
     pub responses: Vec<ResponseRecord>,
+    pub effects: Vec<RequestEffect>,
     pub response_differences: Vec<ResponseDifference>,
+    pub final_state_diff: Vec<StateDifference>,
     pub final_state: State,
 }
 
@@ -27,6 +32,13 @@ pub struct ResponseRecord {
     pub status: u16,
     pub headers: BTreeMap<String, String>,
     pub body: Value,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct RequestEffect {
+    pub sequence: usize,
+    pub request_id: String,
+    pub state_differences: Vec<StateDifference>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -50,9 +62,11 @@ pub struct ReplayError {
 pub fn replay(spec: &SimulatorSpec, trace: &Trace) -> Result<ReplayReport, ReplayError> {
     let mut engine = Engine::new(spec.clone());
     let mut responses = Vec::with_capacity(trace.requests.len());
+    let mut effects = Vec::with_capacity(trace.requests.len());
     let mut response_differences = Vec::new();
 
     for (sequence, request) in trace.requests.iter().enumerate() {
+        let before = engine.snapshot();
         let mut response = match &request.inject {
             Some(Injection::Http429 { retry_after }) => rate_limited(retry_after),
             _ => engine.handle_with_headers(request.as_request(), &request.headers),
@@ -92,16 +106,57 @@ pub fn replay(spec: &SimulatorSpec, trace: &Trace) -> Result<ReplayReport, Repla
             });
         }
         responses.push(record(sequence, &request.id, response));
+        effects.push(RequestEffect {
+            sequence,
+            request_id: request.id.clone(),
+            state_differences: compare_states(&before, &engine.snapshot()),
+        });
     }
 
+    let final_state = engine.snapshot();
+    let final_state_diff = compare_states(&spec.initial_state, &final_state);
     Ok(ReplayReport {
         format: REPLAY_FORMAT_V1.into(),
         simulator: spec.name.clone(),
         trace: trace.name.clone(),
+        plan_hash: plan_hash(spec, trace),
         responses,
+        effects,
         response_differences,
-        final_state: engine.snapshot(),
+        final_state_diff,
+        final_state,
     })
+}
+
+/// Returns a stable, non-cryptographic hash of behavior-defining input data.
+/// Display names, descriptions, and expected responses/state are excluded.
+pub fn plan_hash(spec: &SimulatorSpec, trace: &Trace) -> String {
+    let requests: Vec<Value> = trace
+        .requests
+        .iter()
+        .map(|request| {
+            json!({
+                "id": request.id,
+                "method": request.method,
+                "path": request.path,
+                "headers": request.headers,
+                "body": request.body,
+                "inject": request.inject,
+            })
+        })
+        .collect();
+    let canonical = json!({
+        "simulator": {
+            "format": spec.format,
+            "initial_state": spec.initial_state,
+            "fields": spec.fields,
+            "operations": spec.operations,
+        },
+        "trace_format": trace.format,
+        "requests": requests,
+    });
+    let bytes = serde_json::to_vec(&canonical).expect("canonical plan serialization cannot fail");
+    format!("fnv1a64:{}", hex_u64(fnv1a64(&bytes)))
 }
 
 fn rate_limited(retry_after: &str) -> Response {

@@ -209,9 +209,18 @@ The engine handles the request normally. Doppelstate then removes the listed res
 `replay` produces:
 
 - `format`, `simulator`, and `trace` identifiers;
+- `plan_hash`: `fnv1a64:` followed by 16 lowercase hexadecimal digits;
 - `responses`: ordered records containing `sequence`, `request_id`, `status`, `headers`, and `body`;
+- `effects`: one record per request with `sequence`, `request_id`, and `state_differences` from immediately before to immediately after that request;
 - `response_differences`: ordered status/body mismatches with expected and actual values;
+- `final_state_diff`: structural differences from simulator initial state to actual final state;
 - `final_state`: actual state after all requests.
+
+Reads, error responses, HTTP 429 injection, and response-only schema drift have empty per-request state differences unless the underlying engine request actually changed state. Effects and final differences use the same deterministic `changed`/`missing`/`extra` representation and JSON Pointer paths as comparison output.
+
+The plan hash covers compact canonical JSON containing simulator format, initial state, field rules, operations, trace format, and the ordered request IDs/methods/paths/headers/bodies/injections. Object keys are canonically ordered. Simulator/trace display names, simulator description, expected responses, and expected final state do not affect the hash; any behavior-defining input or request reordering does. FNV-1a 64 is stable across processes and platforms but is not cryptographic or collision-resistant, so this hash is a compact plan identity, not a security authenticator.
+
+Use `replay --report json SPEC TRACE` to select the machine-readable output explicitly. `json` is currently the only accepted report value and remains the default when the option is omitted.
 
 Each replay starts with a fresh engine. No timestamps, random values, environment lookups, or network calls enter output, so equivalent inputs produce byte-equivalent pretty-printed JSON.
 

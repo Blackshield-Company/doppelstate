@@ -17,7 +17,7 @@
 5. Replay reports contain responses, response expectation differences, and final state. They omit per-request state effects, initial-to-final differences, and a canonical plan hash; the CLI has no `--report json` option.
 6. There is no HTTP server transport. Engine code itself has no filesystem, clock, random, environment, or network access.
 7. The todo spec/trace is the only positive end-to-end example. Invalid-fixture, reset, route, JSON Pointer, CLI, and determinism coverage is already substantial, but query/patch/conditional/report behavior needs new tests as it is added.
-8. README quickstart commands are small and use tracked fixtures, but still need to be executed verbatim as a release check. The intentional mismatch example is expected to exit 1 and should not be treated as a failing quickstart command.
+8. README quickstart commands were executed verbatim and passed. The intentional mismatch example also produced its documented report and exit 1. Commands only create Cargo build output under the already-gitignored `target/` directory.
 
 ## Risks and constraints
 

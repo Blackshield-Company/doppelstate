@@ -28,8 +28,9 @@ There is no global mutable state. `Engine` owns both an immutable-by-convention 
    - an HTTP 429 injection short-circuits the engine;
    - otherwise the engine applies the declared operation;
    - schema drift transforms the response object only;
-   - actual status/body are checked and the response is recorded.
-5. Return actual final state. Comparison separately diffs it against the trace's complete expected final state.
+   - actual status/body are checked and the response is recorded;
+   - the before/after state difference is recorded as that request's effect.
+5. Return the initial-to-final difference, behavior-only canonical plan hash, and actual final state. Comparison separately diffs final state against the trace's complete expected final state.
 
 Response differences do not stop later requests. This preserves sequencing information and lets a report show cascading effects. Invalid drift targets stop replay with an error rather than silently ignoring requested behavior.
 

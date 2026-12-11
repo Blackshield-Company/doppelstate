@@ -8,7 +8,7 @@ A caller supplies a simulator spec and, for replay/comparison, a trace. The call
 
 ```sh
 doppelstate validate path/to/simulator.json
-doppelstate replay path/to/simulator.json path/to/trace.json
+doppelstate replay --report json path/to/simulator.json path/to/trace.json
 doppelstate compare path/to/simulator.json path/to/trace.json
 ```
 
@@ -22,9 +22,9 @@ Exit code `0` means expectations matched, `1` means a completed replay/compariso
 
 The first useful milestone is an offline converter from an explicitly documented wireclaw export file to candidate Doppelstate JSON. It must not claim arbitrary traffic compatibility or automatic state-model correctness. Doppelstate's core should remain unaware of wireclaw transport details.
 
-## Future OpenShield safe planning
+## OpenShield safe planning output
 
-**Not implemented.** OpenShield could use a fresh doppelstate as a disposable planning target:
+The replay JSON contract now exposes per-request effects, an initial-to-final state diff, and a canonical behavior-only plan hash suitable for an external planning adapter. There is no direct OpenShield adapter in this repository. An integration can use a fresh doppelstate as a disposable planning target:
 
 1. load a reviewed spec and representative initial state;
 2. replay a proposed request sequence;

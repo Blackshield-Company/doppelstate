@@ -140,6 +140,71 @@ fn valid_created_id_works_with_all_item_routes() {
 }
 
 #[test]
+fn update_applies_nested_json_merge_patch_atomically() {
+    let mut engine = engine();
+    let initial = engine.snapshot();
+    let response = engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({
+            "metadata": {
+                "owner": "ada",
+                "flags": {"a": true, "b": false},
+                "history": [1, 2]
+            }
+        })),
+    ));
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body["metadata"]["owner"], "ada");
+
+    let response = engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({
+            "metadata": {
+                "owner": null,
+                "flags": {"a": null, "c": true},
+                "history": [3]
+            },
+            "missing": null
+        })),
+    ));
+    assert_eq!(response.status, 200);
+    assert_eq!(
+        response.body["metadata"],
+        json!({"flags": {"b": false, "c": true}, "history": [3]})
+    );
+    assert!(response.body.get("missing").is_none());
+    assert_eq!(response.body["id"], "todo-1");
+    assert_eq!(
+        response.body["title"],
+        initial.resources["todos"]["todo-1"]["title"]
+    );
+    assert_eq!(
+        engine.snapshot().resources["todos"]["todo-1"],
+        response.body
+    );
+}
+
+#[test]
+fn merge_patch_replaces_an_object_when_the_patch_is_a_scalar() {
+    let mut engine = engine();
+    engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({"metadata": {"nested": true}})),
+    ));
+    let response = engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({"metadata": "compact"})),
+    ));
+
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body["metadata"], "compact");
+}
+
+#[test]
 fn update_rejects_non_string_patch_id() {
     let mut engine = engine();
     let response = engine.handle(request(

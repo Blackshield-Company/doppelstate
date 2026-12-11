@@ -55,7 +55,7 @@ A spec declares its initial state and every route the engine may execute. See [`
 | `list` | `GET /todos` | Returns an array sorted by resource map key. |
 | `get` | `GET /todos/{id}` | Returns one record or a 404 response. |
 | `create` | `POST /todos` | Requires an object body with a new string `id` containing one non-empty, slash-free path segment; returns 201 or 409. |
-| `update` | `PATCH /todos/{id}` | Replaces supplied top-level fields in an existing record; IDs are immutable. |
+| `update` | `PATCH /todos/{id}` | Applies an RFC 7396 JSON Merge Patch to an existing record; IDs are immutable. |
 | `delete` | `DELETE /todos/{id}` | Removes an existing record and returns 204 with a null body. |
 
 `get`, `update`, and `delete` paths must contain exactly one `{id}` placeholder as their final segment; `list` and `create` paths must not contain one. Nonterminal placeholders and multiple placeholders are validation errors. Methods and static path segments match exactly.
@@ -64,7 +64,7 @@ For routes with the same method, a static route and an item-ID route are ambiguo
 
 Create applies the same ID rule as initial-state validation. A created ID therefore always fits the single non-empty segment captured by an item route.
 
-Update is **shallow field replacement, not recursive JSON Merge Patch (RFC 7396)**. Every supplied top-level field other than `id` is added or replaces the previous value. Nested objects are replaced wholesale, and an explicit JSON `null` is stored as null rather than deleting a field. If the body contains `id`, it must be a string equal to the route ID; a non-string or mismatched value returns `422 invalid_id`. An omitted `id` is allowed.
+Update applies **RFC 7396 JSON Merge Patch**. Supplied objects merge recursively, arrays and scalar values replace the previous value wholesale, and an explicit JSON `null` deletes the corresponding field. A null for a field that is already absent is a no-op. The resource `id` is the exception to normal merge behavior: if present in the root patch, it must be a string equal to the route ID and is never modified; a non-string or mismatched value returns `422 invalid_id`. An omitted `id` is allowed. Validation failures leave the original record unchanged.
 
 Paths are local route keys, not URLs: there is no query parsing, percent decoding, host matching, or network listener.
 

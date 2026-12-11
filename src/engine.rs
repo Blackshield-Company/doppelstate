@@ -153,8 +153,30 @@ impl Engine {
 fn merge_patch(record: &mut Map<String, Value>, patch: Map<String, Value>) {
     for (key, value) in patch {
         if key != "id" {
-            record.insert(key, value);
+            merge_patch_field(record, &key, value);
         }
+    }
+}
+
+fn merge_patch_value(target: &mut Value, patch: Value) {
+    let Value::Object(patch) = patch else {
+        *target = patch;
+        return;
+    };
+    if !target.is_object() {
+        *target = Value::Object(Map::new());
+    }
+    let object = target.as_object_mut().expect("target is an object");
+    for (key, value) in patch {
+        merge_patch_field(object, &key, value);
+    }
+}
+
+fn merge_patch_field(object: &mut Map<String, Value>, key: &str, value: Value) {
+    if value.is_null() {
+        object.remove(key);
+    } else {
+        merge_patch_value(object.entry(key).or_insert(Value::Null), value);
     }
 }
 

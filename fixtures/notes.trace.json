@@ -109,7 +109,7 @@
             "code": "validation_failed",
             "message": "Request body failed field validation",
             "fields": [
-              {"pointer": "/id", "code": "invalid_id", "message": "Expected a non-empty string ID without `/`"},
+              {"pointer": "/id", "code": "invalid_id", "message": "Expected a non-empty string ID without `/`, `?`, `#`, or `%`"},
               {"pointer": "/pinned", "code": "invalid_type", "message": "Expected a boolean"},
               {"pointer": "/position", "code": "invalid_type", "message": "Expected an integer"},
               {"pointer": "/title", "code": "required", "message": "Field is required and must not be null or deleted"}

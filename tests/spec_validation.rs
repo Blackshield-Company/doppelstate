@@ -41,8 +41,8 @@ fn rejects_duplicate_routes_and_unknown_resource_references() {
 }
 
 #[test]
-fn initial_state_rejects_empty_and_slash_containing_ids() {
-    for id in ["", "a/b"] {
+fn initial_state_rejects_empty_and_reserved_id_characters() {
+    for id in ["", "a/b", "a?b", "a#b", "a%b"] {
         let mut spec: serde_json::Value = serde_json::from_str(TODO_SPEC).unwrap();
         let records = spec["initial_state"]["resources"]["todos"]
             .as_object_mut()

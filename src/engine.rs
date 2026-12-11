@@ -186,7 +186,7 @@ impl Engine {
                     return error_response(
                         422,
                         "invalid_id",
-                        "A new resource needs a string `id` that is a non-empty single path segment without `/`",
+                        "A new resource needs a string `id` that is a non-empty single path segment without `/`, `?`, `#`, or `%`",
                     );
                 };
                 if records.contains_key(&id) {
@@ -205,35 +205,41 @@ impl Engine {
                     );
                 }
                 let id = id.expect("update routes have an ID");
+                let has_if_match = headers
+                    .keys()
+                    .any(|name| name.eq_ignore_ascii_case("if-match"));
+                let mut patch = None;
+                if !has_if_match {
+                    patch = Some(
+                        match validate_update_patch(
+                            &self.spec,
+                            &operation.resource,
+                            &id,
+                            request.body.as_ref(),
+                        ) {
+                            Ok(patch) => patch,
+                            Err(response) => return response,
+                        },
+                    );
+                }
                 let Some(current) = records.get(&id) else {
                     return error_response(404, "not_found", "Resource not found");
                 };
                 if let Err(response) = check_precondition(headers, current) {
                     return response;
                 }
-                let Some(patch) = request.body.and_then(|body| body.as_object().cloned()) else {
-                    return error_response(422, "invalid_body", "Expected a JSON object body");
+                let patch = match patch {
+                    Some(patch) => patch,
+                    None => match validate_update_patch(
+                        &self.spec,
+                        &operation.resource,
+                        &id,
+                        request.body.as_ref(),
+                    ) {
+                        Ok(patch) => patch,
+                        Err(response) => return response,
+                    },
                 };
-                let valid_patch_id = patch
-                    .get("id")
-                    .is_none_or(|patch_id| patch_id.as_str() == Some(id.as_str()));
-                if let Some(rules) = self
-                    .spec
-                    .fields
-                    .get(&operation.resource)
-                    .filter(|rules| !rules.is_empty())
-                {
-                    let mut errors = Vec::new();
-                    if !valid_patch_id {
-                        errors.push(invalid_id());
-                    }
-                    errors.extend(validate_fields(rules, &patch, false));
-                    if !errors.is_empty() {
-                        return validation_failed(errors);
-                    }
-                } else if !valid_patch_id {
-                    return error_response(422, "invalid_id", "Resource IDs cannot be changed");
-                }
                 let record = records
                     .get_mut(&id)
                     .expect("resource was present before validation");
@@ -266,6 +272,41 @@ impl Engine {
             }
         }
     }
+}
+
+fn validate_update_patch(
+    spec: &SimulatorSpec,
+    resource: &str,
+    id: &str,
+    body: Option<&Value>,
+) -> Result<Map<String, Value>, Response> {
+    let Some(patch) = body.and_then(Value::as_object).cloned() else {
+        return Err(error_response(
+            422,
+            "invalid_body",
+            "Expected a JSON object body",
+        ));
+    };
+    let valid_patch_id = patch
+        .get("id")
+        .is_none_or(|patch_id| patch_id.as_str() == Some(id));
+    if let Some(rules) = spec.fields.get(resource).filter(|rules| !rules.is_empty()) {
+        let mut errors = Vec::new();
+        if !valid_patch_id {
+            errors.push(invalid_id());
+        }
+        errors.extend(validate_fields(rules, &patch, false));
+        if !errors.is_empty() {
+            return Err(validation_failed(errors));
+        }
+    } else if !valid_patch_id {
+        return Err(error_response(
+            422,
+            "invalid_id",
+            "Resource IDs cannot be changed",
+        ));
+    }
+    Ok(patch)
 }
 
 fn validation_failed(mut errors: Vec<FieldError>) -> Response {

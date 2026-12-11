@@ -107,8 +107,8 @@ fn reset_restores_initial_state_and_instances_are_isolated() {
 }
 
 #[test]
-fn create_rejects_empty_and_slash_containing_ids() {
-    for id in ["", "a/b"] {
+fn create_rejects_empty_and_reserved_id_characters() {
+    for id in ["", "a/b", "a?b", "a#b", "a%b"] {
         let mut engine = engine();
         let response = engine.handle(request(
             "POST",

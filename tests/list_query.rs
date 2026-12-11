@@ -89,6 +89,38 @@ fn sorting_is_numeric_or_lexical_with_stable_id_tiebreaks() {
 }
 
 #[test]
+fn mixed_number_sort_is_total_and_exact_above_two_to_53() {
+    let mut spec: Value =
+        serde_json::from_str(include_str!("../fixtures/todo.simulator.json")).unwrap();
+    let records = spec["initial_state"]["resources"]["todos"]
+        .as_object_mut()
+        .unwrap();
+    records.clear();
+    records.insert(
+        "integer-first".into(),
+        json!({"id": "integer-first", "score": 9_007_199_254_740_993_u64}),
+    );
+    records.insert(
+        "integer-second".into(),
+        json!({"id": "integer-second", "score": 9_007_199_254_740_994_u64}),
+    );
+    records.insert(
+        "float".into(),
+        json!({"id": "float", "score": 9_007_199_254_740_992.0}),
+    );
+    let mut engine = Engine::new(SimulatorSpec::from_json_str(&spec.to_string()).unwrap());
+
+    assert_eq!(
+        ids(&mut engine, "/todos?sort=score"),
+        ["integer-first", "integer-second", "float"]
+    );
+    assert_eq!(
+        ids(&mut engine, "/todos?sort=score&order=desc"),
+        ["float", "integer-second", "integer-first"]
+    );
+}
+
+#[test]
 fn missing_sort_values_stay_last_in_both_directions() {
     let mut engine = engine();
     for query in ["/todos?sort=score", "/todos?sort=score&order=desc"] {

@@ -1,7 +1,7 @@
 use std::process::Command;
 
 use doppelstate::diff::StateDifferenceKind;
-use doppelstate::replay::{plan_hash, replay};
+use doppelstate::replay::{ReplayReport, plan_hash, replay};
 use doppelstate::spec::SimulatorSpec;
 use doppelstate::trace::Trace;
 use serde_json::json;
@@ -64,6 +64,7 @@ fn plan_hash_is_stable_and_ignores_names_and_expectations() {
     let spec = spec();
     let trace = trace();
     let original = plan_hash(&spec, &trace);
+    assert_eq!(original, "fnv1a64:e9573212d6ebd366");
     assert_eq!(original, plan_hash(&spec, &trace));
     assert!(original.starts_with("fnv1a64:"));
     assert_eq!(original.len(), 24);
@@ -84,6 +85,39 @@ fn plan_hash_is_stable_and_ignores_names_and_expectations() {
         replay(&spec, &changed_expectations).unwrap().plan_hash,
         original
     );
+}
+
+#[test]
+fn plan_hash_ignores_input_object_key_order() {
+    let spec_json = include_str!("../fixtures/todo.simulator.json").replace(
+        "\"id\": \"todo-1\",\n          \"title\": \"Write a simulator spec\",\n          \"completed\": false",
+        "\"completed\": false,\n          \"title\": \"Write a simulator spec\",\n          \"id\": \"todo-1\"",
+    );
+    let trace_json = include_str!("../fixtures/todo.trace.json").replace(
+        "\"id\": \"todo-2\",\n        \"title\": \"Replay me\",\n        \"completed\": false",
+        "\"completed\": false,\n        \"id\": \"todo-2\",\n        \"title\": \"Replay me\"",
+    );
+    let reordered_spec = SimulatorSpec::from_json_str(&spec_json).unwrap();
+    let reordered_trace = Trace::from_json_str(&trace_json).unwrap();
+    assert_eq!(
+        plan_hash(&reordered_spec, &reordered_trace),
+        "fnv1a64:e9573212d6ebd366"
+    );
+}
+
+#[test]
+fn additive_replay_fields_default_when_reading_older_reports() {
+    let report = replay(&spec(), &trace()).unwrap();
+    let mut old = serde_json::to_value(report).unwrap();
+    let object = old.as_object_mut().unwrap();
+    object.remove("plan_hash");
+    object.remove("effects");
+    object.remove("final_state_diff");
+
+    let old: ReplayReport = serde_json::from_value(old).unwrap();
+    assert_eq!(old.plan_hash, "");
+    assert!(old.effects.is_empty());
+    assert!(old.final_state_diff.is_empty());
 }
 
 #[test]

@@ -90,7 +90,7 @@ pub enum Action {
 
 /// Resource IDs occupy exactly one non-empty item-route path segment.
 pub(crate) fn is_valid_resource_id(id: &str) -> bool {
-    !id.is_empty() && !id.contains('/')
+    !id.is_empty() && !id.contains(['/', '?', '#', '%'])
 }
 
 /// Rejects a present non-object value at a position that the format documents
@@ -191,7 +191,7 @@ impl SimulatorSpec {
             for (id, record) in records {
                 if !is_valid_resource_id(id) {
                     return Err(SpecError::Invalid(format!(
-                        "initial resource ID {id:?} in collection `{collection}` must be a non-empty single path segment without `/`"
+                        "initial resource ID {id:?} in collection `{collection}` must be a non-empty single path segment without `/`, `?`, `#`, or `%`"
                     )));
                 }
                 let object = record.as_object().ok_or_else(|| {

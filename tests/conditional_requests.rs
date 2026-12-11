@@ -158,6 +158,26 @@ fn duplicate_or_empty_if_match_headers_are_rejected_without_mutation() {
 }
 
 #[test]
+fn unconditional_update_validates_body_and_id_before_not_found() {
+    let mut engine = engine();
+    for (body, code) in [
+        (None, "invalid_body"),
+        (Some(json!({"id": "other"})), "invalid_id"),
+    ] {
+        let response = engine.handle(request("PATCH", "/todos/missing", body));
+        assert_eq!(response.status, 422);
+        assert_eq!(response.body["error"]["code"], code);
+    }
+
+    let conditional = engine.handle_with_headers(
+        request("PATCH", "/todos/missing", None),
+        &headers(&[("If-Match", "*")]),
+    );
+    assert_eq!(conditional.status, 404);
+    assert_eq!(conditional.body["error"]["code"], "not_found");
+}
+
+#[test]
 fn replay_passes_trace_headers_to_the_engine() {
     let spec = SimulatorSpec::from_json_str(SPEC).unwrap();
     let trace = Trace::from_json_str(

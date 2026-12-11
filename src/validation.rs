@@ -46,7 +46,7 @@ pub(crate) fn invalid_id() -> FieldError {
     FieldError {
         pointer: "/id".into(),
         code: "invalid_id",
-        message: "Expected a non-empty string ID without `/`".into(),
+        message: "Expected a non-empty string ID without `/`, `?`, `#`, or `%`".into(),
     }
 }
 

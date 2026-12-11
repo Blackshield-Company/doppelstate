@@ -45,7 +45,7 @@ A spec declares its initial state and every route the engine may execute. See [`
 - `format`: exactly `doppelstate.simulator/v1`.
 - `name`: non-empty simulator name copied into replay reports.
 - `description`: optional human-readable text; it does not affect execution.
-- `initial_state.resources`: a non-empty map from collection names to resource maps. Resource maps are keyed by ID. Every record must be a JSON object whose string `id` equals its map key. IDs must be non-empty single path segments: empty IDs and IDs containing `/` are invalid.
+- `initial_state.resources`: a non-empty map from collection names to resource maps. Resource maps are keyed by ID. Every record must be a JSON object whose string `id` equals its map key. IDs must be non-empty single path segments and cannot contain `/`, `?`, `#`, or `%`.
 - `fields`: optional map from collection names to top-level field rules. Every collection must exist. Rule objects contain optional `required` (default false) and `type` (`string`, `number`, `integer`, `boolean`, `object`, `array`, or `null`). Field names must be nonempty and cannot redefine the built-in `id` rule.
 - `operations`: a non-empty ordered array. Operation names and method/path route pairs must be unique. Each operation references a declared collection.
 
@@ -55,7 +55,7 @@ A spec declares its initial state and every route the engine may execute. See [`
 | --- | --- | --- |
 | `list` | `GET /todos` | Returns an array sorted by resource map key. |
 | `get` | `GET /todos/{id}` | Returns one record or a 404 response. |
-| `create` | `POST /todos` | Requires an object body with a new string `id` containing one non-empty, slash-free path segment; returns 201 or 409. |
+| `create` | `POST /todos` | Requires an object body with a new valid string `id`; returns 201 or 409. |
 | `update` | `PATCH /todos/{id}` | Applies shallow top-level replacement by default, or RFC 7396 JSON Merge Patch when `update_semantics` is `merge_patch`; IDs are immutable. |
 | `delete` | `DELETE /todos/{id}` | Removes an existing record and returns 204 with a null body. |
 
@@ -63,7 +63,7 @@ A spec declares its initial state and every route the engine may execute. See [`
 
 For routes with the same method, a static route and an item-ID route are ambiguous—and therefore invalid—when they have the same number of segments and every static segment matches, because `{id}` also captures the static route's final segment. This check does not depend on declaration order. The collection route `/todos` plus the terminal item route `/todos/{id}` remains valid because their segment counts differ.
 
-Create applies the same ID rule as initial-state validation. A created ID therefore always fits the single non-empty segment captured by an item route.
+Create applies the same ID rule as initial-state validation. A created ID therefore always fits the single non-empty segment captured by an item route and cannot be confused with query, fragment, or percent-encoding syntax.
 
 Update defaults to `update_semantics: "shallow_replace"`. Each supplied top-level field replaces the previous value wholesale, including objects and arrays, and an explicit JSON `null` is stored as null. Omitted fields remain unchanged. Set `"update_semantics": "merge_patch"` on an update operation to opt into **RFC 7396 JSON Merge Patch**: supplied objects merge recursively, arrays and scalar values replace the previous value wholesale, and an explicit JSON `null` deletes the corresponding field. A null for a field that is already absent is a no-op. Other values are rejected, and `merge_patch` is invalid on non-update operations. In both modes, the resource `id` is immutable: if present in the root patch, it must be a string equal to the route ID and is never modified; a non-string or mismatched value returns `422 invalid_id`. An omitted `id` is allowed. Validation failures leave the original record unchanged.
 
@@ -112,7 +112,7 @@ List routes support top-level equality filters and one sort field:
 
 Every parameter uses `key=value`. Keys other than the reserved `sort` and `order` names are field filters. Filter values are parsed as JSON when possible (`true`, `2`, `null`, or percent-encoded quoted JSON strings); otherwise they are plain strings. A record matches only when the field exists and exactly equals the filter value, so filtering on a missing field returns no record for that filter. Multiple filters use AND semantics.
 
-`sort` selects a top-level field; `order` is `asc` (the default) or `desc` and requires `sort`. Numbers use numeric ordering, strings use lexical ordering, booleans use false-before-true, and other values have a deterministic JSON type/canonical-value ordering. Missing sort values are always last. Resource ID ascending is the tiebreaker and the default order when `sort` is absent.
+`sort` selects a top-level field; `order` is `asc` (the default) or `desc` and requires `sort`. Integers compare exactly at their full JSON integer width and sort before floating-point representation numbers; floating-point values use total ordering. This representation ranking avoids lossy mixed integer/float conversion above 2^53. Strings use lexical ordering, booleans use false-before-true, and other values have a deterministic JSON type/canonical-value ordering. Missing sort values are always last. Resource ID ascending is the tiebreaker and the default order when `sort` is absent.
 
 Query keys and values use percent decoding and `+` for spaces; path segments remain literal. Duplicate keys, empty names or segments, malformed percent escapes, invalid UTF-8, parameters without `=`, empty sort fields, and invalid order values return `400 invalid_query`. Any query on a non-list route returns the same error. Query failures never change state.
 
@@ -122,7 +122,7 @@ Malformed JSON, unsupported versions, duplicate routes or names, duplicate colle
 
 Successful `get`, `create`, and `update` responses include an `etag` header containing a quoted, strong validator. It is the lowercase hexadecimal FNV-1a 64-bit hash of the resource's compact canonical JSON. This is a deterministic change detector, not a cryptographic integrity mechanism. Schema drift changes only a response body, so it does not change the stored resource validator.
 
-`get`, `update`, and `delete` accept one optional `If-Match` request header. Header names are case-insensitive. The value may be `*` to match any existing resource or one exact ETag returned for that resource. Surrounding whitespace is ignored. A stale value returns `412 precondition_failed` with the current `etag` and leaves state unchanged. An empty value or duplicate header names that differ only by case return `400 invalid_header`. A missing resource returns 404 before precondition evaluation. Update responses carry the new ETag; delete responses have no body or ETag. Lists of ETags, weak validators, `If-None-Match`, and conditional list/create requests are not implemented.
+`get`, `update`, and `delete` accept one optional `If-Match` request header. Header names are case-insensitive. The value may be `*` to match any existing resource or one exact ETag returned for that resource. Surrounding whitespace is ignored. A stale value returns `412 precondition_failed` with the current `etag` and leaves state unchanged. An empty value or duplicate header names that differ only by case return `400 invalid_header`. A missing resource returns 404 before precondition evaluation. For update without `If-Match`, body and patch-ID validation retain their original precedence: invalid input returns 422 even when the route ID is absent. With `If-Match`, resource lookup and precondition checks happen first. Update responses carry the new ETag; delete responses have no body or ETag. Lists of ETags, weak validators, `If-None-Match`, and conditional list/create requests are not implemented.
 
 ## Request/response trace: `doppelstate.trace/v1`
 
@@ -217,6 +217,8 @@ The engine handles the request normally. Doppelstate then removes the listed res
 - `final_state`: actual state after all requests.
 
 Reads, error responses, HTTP 429 injection, and response-only schema drift have empty per-request state differences unless the underlying engine request actually changed state. Effects and final differences use the same deterministic `changed`/`missing`/`extra` representation and JSON Pointer paths as comparison output.
+
+Within an existing replay format version, new report fields must be additive and deserializable with defaults when older reports omit them. In particular, `plan_hash` defaults to an empty string and `effects` and `final_state_diff` default to empty arrays when reading pre-addition v1 reports. Writers always emit the current complete shape; changing existing field meaning or requiring a new field without a compatibility default requires a new format identifier.
 
 The plan hash covers compact canonical JSON containing simulator format, initial state, field rules, operations, trace format, and the ordered request IDs/methods/paths/headers/bodies/injections. Object keys are canonically ordered. Simulator/trace display names, simulator description, expected responses, and expected final state do not affect the hash; any behavior-defining input or request reordering does. FNV-1a 64 is stable across processes and platforms but is not cryptographic or collision-resistant, so this hash is a compact plan identity, not a security authenticator.
 

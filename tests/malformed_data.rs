@@ -80,6 +80,10 @@ const INVALID_SPECS: &[(&str, &str)] = &[
     ("spec.record-id-missing.json", "matching string `id`"),
     ("spec.record-id-not-string.json", "matching string `id`"),
     ("spec.record-id-mismatch.json", "matching string `id`"),
+    (
+        "spec.reserved-id-character.json",
+        "non-empty single path segment",
+    ),
     ("spec.empty-operations.json", "at least one operation"),
     (
         "spec.blank-operation-name.json",

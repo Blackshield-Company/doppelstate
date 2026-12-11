@@ -117,7 +117,9 @@ fn compare_values(first: &Value, second: &Value) -> Ordering {
 fn compare_numbers(first: &serde_json::Number, second: &serde_json::Number) -> Ordering {
     match (integer_parts(first), integer_parts(second)) {
         (Some(first), Some(second)) => compare_integers(first, second),
-        _ => first
+        (Some(_), None) => Ordering::Less,
+        (None, Some(_)) => Ordering::Greater,
+        (None, None) => first
             .as_f64()
             .expect("JSON numbers convert to f64")
             .total_cmp(&second.as_f64().expect("JSON numbers convert to f64")),

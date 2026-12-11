@@ -17,10 +17,13 @@ pub struct ReplayReport {
     pub format: String,
     pub simulator: String,
     pub trace: String,
+    #[serde(default)]
     pub plan_hash: String,
     pub responses: Vec<ResponseRecord>,
+    #[serde(default)]
     pub effects: Vec<RequestEffect>,
     pub response_differences: Vec<ResponseDifference>,
+    #[serde(default)]
     pub final_state_diff: Vec<StateDifference>,
     pub final_state: State,
 }

@@ -36,11 +36,12 @@ fn start() -> SocketAddr {
 }
 
 fn send(address: SocketAddr, request: impl AsRef<[u8]>) -> HttpResponse {
+    let request = request.as_ref();
     let mut stream = TcpStream::connect(address).unwrap();
     stream
         .set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();
-    stream.write_all(request.as_ref()).unwrap();
+    stream.write_all(request).unwrap();
     stream.shutdown(Shutdown::Write).unwrap();
     let mut bytes = Vec::new();
     let mut chunk = [0_u8; 2048];
@@ -59,7 +60,12 @@ fn send(address: SocketAddr, request: impl AsRef<[u8]>) -> HttpResponse {
     let split = bytes
         .windows(4)
         .position(|window| window == b"\r\n\r\n")
-        .unwrap();
+        .unwrap_or_else(|| {
+            panic!(
+                "no HTTP response headers for request {:?}",
+                String::from_utf8_lossy(&request[..request.len().min(120)])
+            )
+        });
     let head = std::str::from_utf8(&bytes[..split]).unwrap();
     let mut lines = head.split("\r\n");
     let status = lines

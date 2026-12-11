@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
-use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
 use std::time::{Duration, Instant};
 
 use crate::engine::{Engine, Request, Response, error_response};
@@ -252,7 +252,17 @@ fn write_response(stream: &mut TcpStream, response: Response, deadline: Instant)
         body.len()
     )?;
     stream.write_all(&body)?;
-    stream.flush()
+    stream.flush()?;
+    stream.shutdown(Shutdown::Write)?;
+    let mut discard = [0_u8; 2048];
+    while let Ok(timeout) = remaining(deadline) {
+        stream.set_read_timeout(Some(timeout))?;
+        match stream.read(&mut discard) {
+            Ok(0) | Err(_) => break,
+            Ok(_) => {}
+        }
+    }
+    Ok(())
 }
 
 fn remaining(deadline: Instant) -> io::Result<Duration> {

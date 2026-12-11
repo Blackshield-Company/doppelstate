@@ -24,3 +24,16 @@
 - Extending replay output or request headers changes public serialized shapes; optional input fields and documented output compatibility rules are needed.
 - Query parsing, merge patch, and conditional writes must not introduce partial state changes on errors.
 - Any HTTP listener must remain outside `src/engine.rs`, bind to loopback by default, and preserve deterministic engine behavior.
+
+## Review fixes
+
+- HTTP accept and connection failures are isolated, each request has an overall five-second deadline, and idle-client recovery is tested.
+- Update operations default to shallow replacement with stored nulls; recursive merge patch requires `update_semantics: "merge_patch"`.
+- Resource IDs reject `/`, `?`, `#`, and `%` in initial state and create input, with negative fixtures.
+- Mixed numeric sorting is a total order without lossy integer/float conversion above 2^53.
+- Older replay reports can omit additive fields; the todo plan hash has a golden value and key-order independence coverage.
+- Unconditional update validation again precedes resource lookup; conditional precedence is documented.
+- HTTP content lengths and targets are stricter, empty item queries are absent, and trace/HTTP horizontal-tab rules match.
+- The crate declares and documents Rust 1.88 as its minimum supported version; a full build and test suite pass.
+- Exact duplicate trace header keys are rejected in addition to case-variant duplicates.
+- No reviewed item was deferred.

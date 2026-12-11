@@ -60,6 +60,22 @@ pub struct Operation {
     pub path: String,
     pub resource: String,
     pub action: Action,
+    #[serde(default, skip_serializing_if = "UpdateSemantics::is_default")]
+    pub update_semantics: UpdateSemantics,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateSemantics {
+    #[default]
+    ShallowReplace,
+    MergePatch,
+}
+
+impl UpdateSemantics {
+    fn is_default(&self) -> bool {
+        *self == Self::ShallowReplace
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -289,6 +305,15 @@ impl SimulatorSpec {
                 return Err(SpecError::Invalid(format!(
                     "operation `{}` references unknown resource `{}`",
                     operation.name, operation.resource
+                )));
+            }
+
+            if operation.action != Action::Update
+                && operation.update_semantics != UpdateSemantics::ShallowReplace
+            {
+                return Err(SpecError::Invalid(format!(
+                    "operation `{}` may set update_semantics only for update actions",
+                    operation.name
                 )));
             }
 

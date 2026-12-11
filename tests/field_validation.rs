@@ -134,7 +134,8 @@ fn update_is_partial_but_rejects_all_invalid_supplied_fields_atomically() {
     assert_eq!(valid.status, 200);
     assert_eq!(valid.body["title"], "Changed");
     assert_eq!(valid.body["pinned"], false);
-    assert!(valid.body.get("position").is_none());
+    assert_eq!(valid.body["position"], Value::Null);
+    assert!(valid.body.as_object().unwrap().contains_key("position"));
     assert_eq!(valid.body["extra"], json!({"allowed": true}));
 }
 

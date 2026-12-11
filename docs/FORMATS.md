@@ -56,7 +56,7 @@ A spec declares its initial state and every route the engine may execute. See [`
 | `list` | `GET /todos` | Returns an array sorted by resource map key. |
 | `get` | `GET /todos/{id}` | Returns one record or a 404 response. |
 | `create` | `POST /todos` | Requires an object body with a new string `id` containing one non-empty, slash-free path segment; returns 201 or 409. |
-| `update` | `PATCH /todos/{id}` | Applies an RFC 7396 JSON Merge Patch to an existing record; IDs are immutable. |
+| `update` | `PATCH /todos/{id}` | Applies shallow top-level replacement by default, or RFC 7396 JSON Merge Patch when `update_semantics` is `merge_patch`; IDs are immutable. |
 | `delete` | `DELETE /todos/{id}` | Removes an existing record and returns 204 with a null body. |
 
 `get`, `update`, and `delete` paths must contain exactly one `{id}` placeholder as their final segment; `list` and `create` paths must not contain one. Nonterminal placeholders and multiple placeholders are validation errors. Methods and static path segments match exactly.
@@ -65,7 +65,7 @@ For routes with the same method, a static route and an item-ID route are ambiguo
 
 Create applies the same ID rule as initial-state validation. A created ID therefore always fits the single non-empty segment captured by an item route.
 
-Update applies **RFC 7396 JSON Merge Patch**. Supplied objects merge recursively, arrays and scalar values replace the previous value wholesale, and an explicit JSON `null` deletes the corresponding field. A null for a field that is already absent is a no-op. The resource `id` is the exception to normal merge behavior: if present in the root patch, it must be a string equal to the route ID and is never modified; a non-string or mismatched value returns `422 invalid_id`. An omitted `id` is allowed. Validation failures leave the original record unchanged.
+Update defaults to `update_semantics: "shallow_replace"`. Each supplied top-level field replaces the previous value wholesale, including objects and arrays, and an explicit JSON `null` is stored as null. Omitted fields remain unchanged. Set `"update_semantics": "merge_patch"` on an update operation to opt into **RFC 7396 JSON Merge Patch**: supplied objects merge recursively, arrays and scalar values replace the previous value wholesale, and an explicit JSON `null` deletes the corresponding field. A null for a field that is already absent is a no-op. Other values are rejected, and `merge_patch` is invalid on non-update operations. In both modes, the resource `id` is immutable: if present in the root patch, it must be a string equal to the route ID and is never modified; a non-string or mismatched value returns `422 invalid_id`. An omitted `id` is allowed. Validation failures leave the original record unchanged.
 
 ### Declared field validation
 
@@ -81,7 +81,7 @@ The optional top-level `fields` map declares collection-wide rules:
 }
 ```
 
-Initial records must satisfy all required/type rules. Create requires declared required fields and checks every supplied declared field. Update remains partial: omitted fields are not required in the patch, but every supplied declared field is checked. A required field cannot be null or deleted; null deletes an optional field under merge-patch rules without a type error. Undeclared fields remain allowed. The built-in string/slash-free ID rule is checked separately but included in aggregate errors for schemas.
+Initial records must satisfy all required/type rules. Create requires declared required fields and checks every supplied declared field. Update remains partial: omitted fields are not required in the patch, but every supplied declared field is checked. A required field cannot be null or deleted. Under shallow replacement, null is stored for an optional field; under merge-patch rules, null deletes an optional field without a type error. Undeclared fields remain allowed. The built-in string/slash-free ID rule is checked separately but included in aggregate errors for schemas.
 
 All detected field failures are returned together, sorted by RFC 6901 pointer, as `422 validation_failed`:
 

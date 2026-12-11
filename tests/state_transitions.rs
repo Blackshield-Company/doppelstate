@@ -8,6 +8,19 @@ fn engine() -> Engine {
     )
 }
 
+fn merge_engine() -> Engine {
+    let mut spec: Value =
+        serde_json::from_str(include_str!("../fixtures/todo.simulator.json")).unwrap();
+    let update = spec["operations"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|operation| operation["action"] == "update")
+        .unwrap();
+    update["update_semantics"] = Value::String("merge_patch".into());
+    Engine::new(SimulatorSpec::from_json_str(&spec.to_string()).unwrap())
+}
+
 fn request(method: &str, path: &str, body: Option<Value>) -> Request {
     Request {
         method: method.into(),
@@ -140,8 +153,28 @@ fn valid_created_id_works_with_all_item_routes() {
 }
 
 #[test]
-fn update_applies_nested_json_merge_patch_atomically() {
+fn default_update_shallow_replaces_objects_and_stores_null() {
     let mut engine = engine();
+    engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({"metadata": {"a": 1, "b": 2}})),
+    ));
+    let response = engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({"metadata": {"a": null, "c": 3}, "optional": null})),
+    ));
+
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body["metadata"], json!({"a": null, "c": 3}));
+    assert!(response.body.as_object().unwrap().contains_key("optional"));
+    assert_eq!(response.body["optional"], Value::Null);
+}
+
+#[test]
+fn update_applies_nested_json_merge_patch_atomically() {
+    let mut engine = merge_engine();
     let initial = engine.snapshot();
     let response = engine.handle(request(
         "PATCH",
@@ -188,7 +221,7 @@ fn update_applies_nested_json_merge_patch_atomically() {
 
 #[test]
 fn merge_patch_replaces_an_object_when_the_patch_is_a_scalar() {
-    let mut engine = engine();
+    let mut engine = merge_engine();
     engine.handle(request(
         "PATCH",
         "/todos/todo-1",

@@ -143,7 +143,7 @@ fn loopback_transport_serves_stateful_crud_queries_and_conditionals() {
         ),
     );
     assert_eq!(updated.status, 200);
-    assert_eq!(updated.json()["metadata"], json!({"b": 2, "c": 3}));
+    assert_eq!(updated.json()["metadata"], json!({"a": null, "c": 3}));
     let etag = updated.headers["etag"].clone();
 
     let filtered = send(

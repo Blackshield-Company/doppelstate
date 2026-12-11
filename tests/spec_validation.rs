@@ -113,3 +113,15 @@ fn rejects_multiple_id_placeholders() {
         "unexpected error: {error}"
     );
 }
+
+#[test]
+fn update_semantics_are_explicit_and_validated() {
+    let mut invalid: serde_json::Value = serde_json::from_str(TODO_SPEC).unwrap();
+    invalid["operations"][3]["update_semantics"] = serde_json::json!("recursive");
+    assert!(SimulatorSpec::from_json_str(&invalid.to_string()).is_err());
+
+    let mut non_update: serde_json::Value = serde_json::from_str(TODO_SPEC).unwrap();
+    non_update["operations"][1]["update_semantics"] = serde_json::json!("merge_patch");
+    let error = SimulatorSpec::from_json_str(&non_update.to_string()).unwrap_err();
+    assert!(error.to_string().contains("only for update actions"));
+}

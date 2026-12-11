@@ -9,7 +9,7 @@ Doppelstate turns API behavior into small, stateful local simulators for AI agen
 ## What works
 
 - Versioned simulator-spec (`doppelstate.simulator/v1`) and request/response trace (`doppelstate.trace/v1`) JSON formats.
-- Ordered list, get, create, recursive JSON Merge Patch update, and delete transitions over isolated resource state.
+- Ordered list, get, create, shallow top-level update with opt-in recursive JSON Merge Patch, and delete transitions over isolated resource state.
 - List query filtering, stable sorting, and deterministic malformed-query errors.
 - Deterministic resource ETags and atomic `If-Match` checks for item reads and writes.
 - Optional collection schemas with required/type checks and sorted multi-field errors.

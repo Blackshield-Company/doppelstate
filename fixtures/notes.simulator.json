@@ -84,7 +84,8 @@
       "method": "PATCH",
       "path": "/notes/{id}",
       "resource": "notes",
-      "action": "update"
+      "action": "update",
+      "update_semantics": "merge_patch"
     },
     {
       "name": "delete_note",

@@ -5,7 +5,7 @@ use serde_json::{Map, Value, json};
 
 use crate::hash::{fnv1a64, hex_u64};
 use crate::query::ListQuery;
-use crate::spec::{Action, SimulatorSpec, State, is_valid_resource_id};
+use crate::spec::{Action, SimulatorSpec, State, UpdateSemantics, is_valid_resource_id};
 use crate::validation::{FieldError, invalid_id, validate_fields};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -240,7 +240,10 @@ impl Engine {
                 let object = record
                     .as_object_mut()
                     .expect("validated and created resources are objects");
-                merge_patch(object, patch);
+                match operation.update_semantics {
+                    UpdateSemantics::ShallowReplace => shallow_replace(object, patch),
+                    UpdateSemantics::MergePatch => merge_patch(object, patch),
+                }
                 Response::resource(200, record)
             }
             Action::Delete => {
@@ -320,6 +323,14 @@ fn check_precondition(headers: &BTreeMap<String, String>, record: &Value) -> Res
     );
     response.headers.insert("etag".into(), etag);
     Err(response)
+}
+
+fn shallow_replace(record: &mut Map<String, Value>, patch: Map<String, Value>) {
+    for (key, value) in patch {
+        if key != "id" {
+            record.insert(key, value);
+        }
+    }
 }
 
 fn merge_patch(record: &mut Map<String, Value>, patch: Map<String, Value>) {

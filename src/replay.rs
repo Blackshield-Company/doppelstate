@@ -128,7 +128,7 @@ pub fn replay(spec: &SimulatorSpec, trace: &Trace) -> Result<ReplayReport, Repla
     })
 }
 
-/// Returns a stable, non-cryptographic hash of behavior-defining input data.
+/// Returns a stable, non-cryptographic hash of canonical execution input data.
 /// Display names, descriptions, and expected responses/state are excluded.
 pub fn plan_hash(spec: &SimulatorSpec, trace: &Trace) -> String {
     let requests: Vec<Value> = trace

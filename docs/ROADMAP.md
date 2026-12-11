@@ -1,6 +1,6 @@
 # Roadmap
 
-Doppelstate is an experimental scaffold. This roadmap describes possible directions, not working features or commitments.
+Doppelstate is an experimental scaffold. Checked items are implemented and tested; unchecked items are possible directions, not working features or commitments.
 
 ## Current tracer bullet
 
@@ -9,7 +9,7 @@ Doppelstate is an experimental scaffold. This roadmap describes possible directi
 - [x] Exact response expectations and structural final-state comparison.
 - [x] Data-driven HTTP 429 and response-only schema drift.
 - [x] Local todo and notes fixtures, CLI validation/replay/comparison, and regression tests.
-- [x] Machine-readable replay effects, initial-to-final differences, and a canonical behavior-only plan hash.
+- [x] Machine-readable replay effects, initial-to-final differences, and a canonical execution-input plan hash.
 
 ## Near-term core hardening
 
@@ -30,7 +30,7 @@ Later work could suggest specs from repeated captured routes, but generated sugg
 
 ## OpenShield safe planning against doppelstates
 
-Expose stable machine-readable reports that OpenShield can use to compare proposed request sequences in fresh doppelstates. Useful outputs include per-request effects, final-state differences, and a compact plan hash derived only from canonical input data.
+The machine-readable planning outputs are implemented: per-request effects, final-state differences, and a compact plan hash derived only from canonical input data. A direct OpenShield orchestration adapter remains future work.
 
 This integration should support exploration and regression checks, not authorize real mutations. Documentation must keep model fidelity and production safety claims separate.
 

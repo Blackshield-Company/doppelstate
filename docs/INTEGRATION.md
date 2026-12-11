@@ -25,7 +25,7 @@ The first useful milestone is an offline converter from an explicitly documented
 
 ## OpenShield safe planning output
 
-The replay JSON contract now exposes per-request effects, an initial-to-final state diff, and a canonical behavior-only plan hash suitable for an external planning adapter. There is no direct OpenShield adapter in this repository. An integration can use a fresh doppelstate as a disposable planning target:
+The replay JSON contract now exposes per-request effects, an initial-to-final state diff, and a canonical execution-input plan hash suitable for an external planning adapter. There is no direct OpenShield adapter in this repository. An integration can use a fresh doppelstate as a disposable planning target:
 
 1. load a reviewed spec and representative initial state;
 2. replay a proposed request sequence;

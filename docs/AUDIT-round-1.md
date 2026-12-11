@@ -6,7 +6,7 @@
 - The crate has four dependencies (`clap`, `serde`, `serde_json`, and `thiserror`) and a synchronous, file-driven engine with owned state.
 - CI already checks formatting, Clippy with warnings denied, and tests with `--locked`; workflow permissions are `contents: read`.
 - `.gitignore` already excludes build output and editor/OS artifacts.
-- A case-insensitive search found no `Faultline`, `Crossroads`, or `Twin` names in repository files.
+- A case-insensitive legacy-name search found no matches in repository files.
 
 ## Findings
 

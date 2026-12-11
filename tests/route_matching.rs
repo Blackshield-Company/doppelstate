@@ -117,15 +117,15 @@ fn trailing_slashes_and_empty_segments_never_match() {
 }
 
 #[test]
-fn paths_are_literal_route_keys_without_query_or_percent_decoding() {
+fn paths_do_not_percent_decode_and_queries_are_parsed_separately() {
     let mut engine = todo_engine();
 
-    // A query string is part of the literal path, so the static list route does
-    // not match and the item route sees a different (missing) ID.
-    assert_route_not_found(&mut engine, "GET", "/todos?completed=true", None);
-    let with_query = engine.handle(request("GET", "/todos/todo-1?verbose=1", None));
-    assert_eq!(with_query.status, 404);
-    assert_eq!(with_query.body["error"]["code"], "not_found");
+    let filtered = engine.handle(request("GET", "/todos?completed=false", None));
+    assert_eq!(filtered.status, 200);
+    assert_eq!(filtered.body.as_array().unwrap().len(), 1);
+    let item_with_query = engine.handle(request("GET", "/todos/todo-1?verbose=1", None));
+    assert_eq!(item_with_query.status, 400);
+    assert_eq!(item_with_query.body["error"]["code"], "invalid_query");
 
     // Percent-encoded characters are not decoded before matching.
     let encoded = engine.handle(request("GET", "/todos/todo%2D1", None));

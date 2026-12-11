@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::query::ListQuery;
 use crate::spec::{Action, SimulatorSpec, State, is_valid_resource_id};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -69,11 +70,17 @@ impl Engine {
     /// Applies one request synchronously. Calls made in the same order produce
     /// the same state transitions and responses.
     pub fn handle(&mut self, request: Request) -> Response {
+        let (route_path, raw_query) = request
+            .path
+            .split_once('?')
+            .map_or((request.path.as_str(), None), |(path, query)| {
+                (path, Some(query))
+            });
         let route = self.spec.operations.iter().find_map(|operation| {
             if operation.method != request.method {
                 return None;
             }
-            match_path(&operation.path, &request.path).map(|id| (operation.clone(), id))
+            match_path(&operation.path, route_path).map(|id| (operation.clone(), id))
         });
         let Some((operation, id)) = route else {
             return error_response(404, "route_not_found", "No operation matches this request");
@@ -85,8 +92,36 @@ impl Engine {
             .expect("validated operation resource must exist");
 
         match operation.action {
-            Action::List => Response::json(200, Value::Array(records.values().cloned().collect())),
+            Action::List => {
+                let query = match ListQuery::parse(raw_query) {
+                    Ok(query) => query,
+                    Err(message) => return error_response(400, "invalid_query", &message),
+                };
+                let mut matching: Vec<_> = records
+                    .iter()
+                    .filter(|(_, record)| query.matches(record))
+                    .collect();
+                matching.sort_by(|(first_id, first), (second_id, second)| {
+                    query.compare(first_id, first, second_id, second)
+                });
+                Response::json(
+                    200,
+                    Value::Array(
+                        matching
+                            .into_iter()
+                            .map(|(_, record)| record.clone())
+                            .collect(),
+                    ),
+                )
+            }
             Action::Get => {
+                if raw_query.is_some() {
+                    return error_response(
+                        400,
+                        "invalid_query",
+                        "query strings are supported only on list routes",
+                    );
+                }
                 let id = id.expect("get routes have an ID");
                 match records.get(&id) {
                     Some(record) => Response::json(200, record.clone()),
@@ -94,6 +129,13 @@ impl Engine {
                 }
             }
             Action::Create => {
+                if raw_query.is_some() {
+                    return error_response(
+                        400,
+                        "invalid_query",
+                        "query strings are supported only on list routes",
+                    );
+                }
                 let Some(mut object) = request.body.and_then(|body| body.as_object().cloned())
                 else {
                     return error_response(422, "invalid_body", "Expected a JSON object body");
@@ -120,6 +162,13 @@ impl Engine {
                 Response::json(201, record)
             }
             Action::Update => {
+                if raw_query.is_some() {
+                    return error_response(
+                        400,
+                        "invalid_query",
+                        "query strings are supported only on list routes",
+                    );
+                }
                 let id = id.expect("update routes have an ID");
                 let Some(patch) = request.body.and_then(|body| body.as_object().cloned()) else {
                     return error_response(422, "invalid_body", "Expected a JSON object body");
@@ -140,6 +189,13 @@ impl Engine {
                 Response::json(200, record.clone())
             }
             Action::Delete => {
+                if raw_query.is_some() {
+                    return error_response(
+                        400,
+                        "invalid_query",
+                        "query strings are supported only on list routes",
+                    );
+                }
                 let id = id.expect("delete routes have an ID");
                 match records.remove(&id) {
                     Some(_) => Response::no_content(),

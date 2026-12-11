@@ -66,7 +66,21 @@ Create applies the same ID rule as initial-state validation. A created ID theref
 
 Update applies **RFC 7396 JSON Merge Patch**. Supplied objects merge recursively, arrays and scalar values replace the previous value wholesale, and an explicit JSON `null` deletes the corresponding field. A null for a field that is already absent is a no-op. The resource `id` is the exception to normal merge behavior: if present in the root patch, it must be a string equal to the route ID and is never modified; a non-string or mismatched value returns `422 invalid_id`. An omitted `id` is allowed. Validation failures leave the original record unchanged.
 
-Paths are local route keys, not URLs: there is no query parsing, percent decoding, host matching, or network listener.
+Paths are local route keys, not URLs. Query strings are separated before route matching and are accepted only on `list` routes. Path segments are not percent decoded, and there is no host matching or network listener.
+
+### List queries
+
+List routes support top-level equality filters and one sort field:
+
+```text
+/todos?completed=true&sort=title&order=desc
+```
+
+Every parameter uses `key=value`. Keys other than the reserved `sort` and `order` names are field filters. Filter values are parsed as JSON when possible (`true`, `2`, `null`, or percent-encoded quoted JSON strings); otherwise they are plain strings. A record matches only when the field exists and exactly equals the filter value, so filtering on a missing field returns no record for that filter. Multiple filters use AND semantics.
+
+`sort` selects a top-level field; `order` is `asc` (the default) or `desc` and requires `sort`. Numbers use numeric ordering, strings use lexical ordering, booleans use false-before-true, and other values have a deterministic JSON type/canonical-value ordering. Missing sort values are always last. Resource ID ascending is the tiebreaker and the default order when `sort` is absent.
+
+Query keys and values use percent decoding and `+` for spaces; path segments remain literal. Duplicate keys, empty names or segments, malformed percent escapes, invalid UTF-8, parameters without `=`, empty sort fields, and invalid order values return `400 invalid_query`. Any query on a non-list route returns the same error. Query failures never change state.
 
 Malformed JSON, unsupported versions, duplicate routes or names, duplicate collection names or resource IDs, unknown resource references, invalid initial records or IDs, ambiguous route shapes, and action/path mismatches are validation errors.
 

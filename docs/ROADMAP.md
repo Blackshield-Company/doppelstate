@@ -14,10 +14,11 @@ Doppelstate is an experimental scaffold. This roadmap describes possible directi
 
 1. [x] Add negative fixtures and table-driven tests for route matching, malformed data, reset sequences, and JSON Pointer escaping.
 2. [x] Apply nested RFC 7396 JSON Merge Patch updates with immutable resource IDs.
-3. [ ] Add list query filtering/sorting, conditional requests, and declared per-field validation.
-4. [ ] Add trace-level validation for injection semantics and clearer multi-error validation reports.
-5. [ ] Evaluate an optional local HTTP server only after the file-based engine remains fully covered and deterministic. Transport must stay outside the core.
-6. [ ] Define compatibility rules and golden reports before adding new format versions.
+3. [x] Add deterministic list query filtering and sorting.
+4. [ ] Add conditional requests and declared per-field validation.
+5. [ ] Add trace-level validation for injection semantics and clearer multi-error validation reports.
+6. [ ] Evaluate an optional local HTTP server only after the file-based engine remains fully covered and deterministic. Transport must stay outside the core.
+7. [ ] Define compatibility rules and golden reports before adding new format versions.
 
 ## Wireclaw capture ingestion
 

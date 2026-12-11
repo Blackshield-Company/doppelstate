@@ -9,6 +9,7 @@ Doppelstate's scaffold is a synchronous Rust library with a thin CLI. It deliber
 | `src/spec.rs` | Parses and validates versioned simulator definitions and serializable resource state. |
 | `src/trace.rs` | Parses and validates versioned request/response traces and per-request injection data. |
 | `src/engine.rs` | Matches declared routes and applies ordered resource transitions to one owned state. |
+| `src/query.rs` | Parses deterministic list filters and sorting without accessing external state. |
 | `src/replay.rs` | Runs a trace from fresh initial state, applies injections, and records responses. |
 | `src/diff.rs` | Recursively compares JSON state with deterministic ordering and JSON Pointer paths. |
 | `src/compare.rs` | Combines response and final-state differences into one comparison report. |
@@ -35,7 +36,7 @@ Response differences do not stop later requests. This preserves sequencing infor
 The current determinism argument is narrow and testable:
 
 - all state and route iteration that affects output uses ordered maps or trace order;
-- list responses are ordered by resource ID map key;
+- list responses are filtered deterministically and ordered by resource ID or by a declared sort field with resource-ID tiebreaks;
 - no wall clock, random number generator, process environment, networking, or filesystem access exists in the library engine;
 - faults are explicit trace data, not probabilistic events;
 - each replay starts from the same spec-owned initial state;
@@ -53,7 +54,7 @@ Final-state comparison is structural. Objects and arrays are traversed recursive
 
 ## Current boundaries
 
-- No HTTP transport, request concurrency, persistence, query parsing, headers in expectations, or authentication.
+- No HTTP transport, request concurrency, persistence, headers in expectations, or authentication.
 - No arbitrary user callbacks, scripts, providers, or generated timestamps.
 - No capture conversion or wireclaw ingestion.
 - Only HTTP 429 and object-response schema drift are built in.

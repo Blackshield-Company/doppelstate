@@ -7,6 +7,7 @@ pub mod compare;
 pub mod diff;
 mod duplicates;
 pub mod engine;
+mod query;
 pub mod replay;
 pub mod spec;
 pub mod trace;

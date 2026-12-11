@@ -10,6 +10,7 @@ Doppelstate turns API behavior into small, stateful local simulators for AI agen
 
 - Versioned simulator-spec (`doppelstate.simulator/v1`) and request/response trace (`doppelstate.trace/v1`) JSON formats.
 - Ordered list, get, create, recursive JSON Merge Patch update, and delete transitions over isolated resource state.
+- List query filtering, stable sorting, and deterministic malformed-query errors.
 - Owned snapshots and deterministic reset to the initial state.
 - Byte-stable replay from fresh engines, with response status/body checks.
 - Data-driven HTTP 429 injection and response-only schema drift.

@@ -1,0 +1,8 @@
+{
+  "format": "doppelstate.trace/v1",
+  "name": "invalid-duplicate-header-name",
+  "requests": [
+    {"id": "read", "method": "GET", "path": "/todos/todo-1", "headers": {"If-Match": "*", "if-match": "*"}, "expected": {"status": 200, "body": {}}}
+  ],
+  "expected_final_state": {"resources": {"todos": {}}}
+}

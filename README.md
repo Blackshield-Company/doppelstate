@@ -59,7 +59,7 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Tests cover state transitions, reset and instance isolation, repeatability, injected failures, malformed inputs, response expectations, state differences, and the real CLI commands.
+Tests cover state transitions, reset and instance isolation, repeatability, injected failures, malformed inputs, response expectations, state differences, real CLI commands, loopback HTTP, and generated route/reset/JSON Pointer cases.
 
 ## Documentation
 

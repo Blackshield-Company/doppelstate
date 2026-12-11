@@ -1,0 +1,9 @@
+{
+  "format": "doppelstate.simulator/v1",
+  "name": "invalid-fields-collection",
+  "fields": {"missing": {}},
+  "initial_state": {"resources": {"todos": {"todo-1": {"id": "todo-1"}}}},
+  "operations": [
+    {"name": "list", "method": "GET", "path": "/todos", "resource": "todos", "action": "list"}
+  ]
+}

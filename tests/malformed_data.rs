@@ -89,6 +89,19 @@ const INVALID_SPECS: &[(&str, &str)] = &[
         "spec.duplicate-operation-name.json",
         "duplicate operation name `list_todos`",
     ),
+    (
+        "spec.fields-unknown-collection.json",
+        "field rules reference unknown resource `missing`",
+    ),
+    ("spec.field-rule-id.json", "built-in `id` rule"),
+    (
+        "spec.fields-blank-name.json",
+        "field names in resource `todos` must not be empty",
+    ),
+    (
+        "spec.fields-initial-invalid.json",
+        "initial resource `todos/todo-1` failed validation at `/title`",
+    ),
 ];
 
 /// Invalid traces and a substring their error message must contain.
@@ -202,6 +215,19 @@ const INVALID_TRACES: &[(&str, &str)] = &[
     (
         "trace.status-above-range.json",
         "invalid expected HTTP status",
+    ),
+    ("trace.header-not-string.json", "invalid type: integer `1`"),
+    (
+        "trace.duplicate-header-name.json",
+        "repeats header `if-match`",
+    ),
+    (
+        "trace.invalid-header-name.json",
+        "invalid header name `bad name`",
+    ),
+    (
+        "trace.header-control-character.json",
+        "contains a control character",
     ),
 ];
 

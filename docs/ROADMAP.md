@@ -13,7 +13,7 @@ Doppelstate is an experimental scaffold. This roadmap describes possible directi
 
 ## Near-term core hardening
 
-1. [x] Add negative fixtures and table-driven tests for route matching, malformed data, reset sequences, and JSON Pointer escaping.
+1. [x] Add negative fixtures plus table-driven and deterministic property-style tests for route matching, malformed data, reset sequences, and JSON Pointer escaping.
 2. [x] Apply nested RFC 7396 JSON Merge Patch updates with immutable resource IDs.
 3. [x] Add deterministic list query filtering and sorting.
 4. [x] Add deterministic ETags and conditional `If-Match` item requests.

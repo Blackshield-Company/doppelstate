@@ -1,0 +1,9 @@
+{
+  "format": "doppelstate.simulator/v1",
+  "name": "invalid-initial-field-value",
+  "fields": {"todos": {"title": {"required": true, "type": "string"}}},
+  "initial_state": {"resources": {"todos": {"todo-1": {"id": "todo-1", "title": 42}}}},
+  "operations": [
+    {"name": "list", "method": "GET", "path": "/todos", "resource": "todos", "action": "list"}
+  ]
+}

@@ -580,9 +580,9 @@ fn duplicate_resource_id_in_expected_final_state_is_rejected() {
 
 #[test]
 fn escaped_spellings_of_the_same_id_are_duplicates() {
-    // `todo-1` decodes to `todo-1`.
+    // `todo\u002d1` decodes to `todo-1`.
     let spec = spec_with_raw_resources(
-        r#"{ "todos": { "todo-1": { "id": "todo-1" }, "todo-1": { "id": "todo-1" } } }"#,
+        r#"{ "todos": { "todo\u002d1": { "id": "todo-1" }, "todo-1": { "id": "todo-1" } } }"#,
     );
     let error = SimulatorSpec::from_json_str(&spec).unwrap_err();
     assert!(

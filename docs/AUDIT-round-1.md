@@ -37,3 +37,22 @@
 - The crate declares and documents Rust 1.88 as its minimum supported version; a full build and test suite pass.
 - Exact duplicate trace header keys are rejected in addition to case-variant duplicates.
 - No reviewed item was deferred.
+
+## Review fixes
+
+### Round 2 fixed items
+
+- Item 1: converted traces now serialize through a 16 MiB limited writer, and capture bodies are limited to 32 nested object/array levels. Output-limit and depth-boundary regressions verify rejection before output creation.
+- Item 2: normalized suffix and substring redaction covers token, secret, key, password, auth, signature, JWT, and related credential names in headers, query values, and request/response bodies. Family-specific tests cover the new names, and the documentation explicitly says path segments are not redacted.
+- Item 3: capture files are read as bytes, length-checked, and only then decoded as UTF-8. An oversized invalid-UTF-8 regression verifies the size error takes precedence.
+- Item 5: output safety documentation now limits symbolic-link refusal to the final path component and states that parent-directory links are followed.
+- Item 6: explicit capture values in validation errors use bounded debug escaping, while JSON parse and data errors retain only line and column locations. Tests cover control characters, long values, and wrongly typed secret strings.
+- Item 8: duplicate keys at any depth in capture request and response bodies are rejected, including nested objects.
+- Item 9: the slow-client regression asserts eventual success of the later request without requiring serialized timing.
+- Item 11: converted-trace serialization failures now have a serialization-specific error instead of being labelled invalid capture JSON.
+
+### Round 2 deferred items
+
+- Item 4: failed-write cleanup remains a best-effort removal by path; concurrent path replacement is not addressed.
+- Item 7: direct public `Deserialize` use can still bypass the capture byte-limit and object-shape prechecks. `Capture::from_json_str` remains the checked parser, and conversion revalidates semantic and depth limits.
+- Item 10: the requested oversized-input and output-limit regressions were added, but the full additional CLI and decoder test matrix remains deferred.

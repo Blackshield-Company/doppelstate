@@ -3,7 +3,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use doppelstate::server::{DEFAULT_SERVER_ADDR, MAX_BODY_BYTES, Server};
 use doppelstate::spec::SimulatorSpec;
@@ -292,23 +292,18 @@ fn transport_enforces_header_body_and_incomplete_request_limits() {
 }
 
 #[test]
-fn slow_partial_client_serializes_other_connections_until_the_deadline() {
+fn slow_partial_client_does_not_prevent_eventual_later_success() {
     let address = start();
     let mut slow = TcpStream::connect(address).unwrap();
     slow.write_all(b"GET /todos HTTP/1.1\r\nhost: localhost\r\nx-slow: partial")
         .unwrap();
     thread::sleep(Duration::from_millis(100));
 
-    let started = Instant::now();
     let waiting = send(
         address,
         "GET /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\n\r\n",
     );
     assert_eq!(waiting.status, 200);
-    assert!(
-        started.elapsed() >= Duration::from_secs(4),
-        "second connection was not serialized behind the slow client"
-    );
     drop(slow);
 
     let recovered = send(

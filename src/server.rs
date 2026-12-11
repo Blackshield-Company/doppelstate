@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use crate::engine::{Engine, Request, Response, error_response};
 use crate::spec::SimulatorSpec;
@@ -10,6 +10,7 @@ pub const DEFAULT_SERVER_ADDR: SocketAddr =
     SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 8080));
 pub const MAX_BODY_BYTES: usize = 1024 * 1024;
 const MAX_HEADER_BYTES: usize = 64 * 1024;
+const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A sequential HTTP/1.x adapter. All simulation state remains in `Engine`.
 pub struct Server {
@@ -31,17 +32,24 @@ impl Server {
 
     pub fn run(mut self) -> io::Result<()> {
         for connection in self.listener.incoming() {
-            let mut stream = connection?;
-            stream.set_read_timeout(Some(Duration::from_secs(5)))?;
-            stream.set_write_timeout(Some(Duration::from_secs(5)))?;
-            let response = match read_request(&mut stream)? {
-                ReadResult::Closed => continue,
-                ReadResult::Response(response) => response,
-                ReadResult::Request(request, headers) => {
-                    self.engine.handle_with_headers(request, &headers)
-                }
+            let Ok(mut stream) = connection else {
+                continue;
             };
-            write_response(&mut stream, response)?;
+            let deadline = Instant::now() + REQUEST_TIMEOUT;
+            let result = (|| {
+                stream.set_write_timeout(Some(remaining(deadline)?))?;
+                let response = match read_request(&mut stream, deadline)? {
+                    ReadResult::Closed => return Ok(()),
+                    ReadResult::Response(response) => response,
+                    ReadResult::Request(request, headers) => {
+                        self.engine.handle_with_headers(request, &headers)
+                    }
+                };
+                write_response(&mut stream, response, deadline)
+            })();
+            if result.is_err() {
+                continue;
+            }
         }
         Ok(())
     }
@@ -64,7 +72,7 @@ impl ReadResult {
     }
 }
 
-fn read_request(stream: &mut TcpStream) -> io::Result<ReadResult> {
+fn read_request(stream: &mut TcpStream, deadline: Instant) -> io::Result<ReadResult> {
     let mut buffer = Vec::new();
     let header_end = loop {
         if let Some(position) = find_bytes(&buffer, b"\r\n\r\n") {
@@ -77,6 +85,7 @@ fn read_request(stream: &mut TcpStream) -> io::Result<ReadResult> {
             ));
         }
         let mut chunk = [0_u8; 2048];
+        stream.set_read_timeout(Some(remaining(deadline)?))?;
         let count = stream.read(&mut chunk)?;
         if count == 0 {
             return if buffer.is_empty() {
@@ -182,6 +191,7 @@ fn read_request(stream: &mut TcpStream) -> io::Result<ReadResult> {
     let message_end = header_end + content_length;
     while buffer.len() < message_end {
         let mut chunk = [0_u8; 2048];
+        stream.set_read_timeout(Some(remaining(deadline)?))?;
         let count = stream.read(&mut chunk)?;
         if count == 0 {
             return Ok(bad_request(
@@ -214,7 +224,8 @@ fn bad_request(code: &str, message: &str) -> ReadResult {
     ReadResult::Response(error_response(400, code, message))
 }
 
-fn write_response(stream: &mut TcpStream, response: Response) -> io::Result<()> {
+fn write_response(stream: &mut TcpStream, response: Response, deadline: Instant) -> io::Result<()> {
+    stream.set_write_timeout(Some(remaining(deadline)?))?;
     let body = if response.status == 204 {
         Vec::new()
     } else {
@@ -236,6 +247,13 @@ fn write_response(stream: &mut TcpStream, response: Response) -> io::Result<()> 
     )?;
     stream.write_all(&body)?;
     stream.flush()
+}
+
+fn remaining(deadline: Instant) -> io::Result<Duration> {
+    deadline
+        .checked_duration_since(Instant::now())
+        .filter(|duration| !duration.is_zero())
+        .ok_or_else(|| io::Error::new(io::ErrorKind::TimedOut, "HTTP request deadline exceeded"))
 }
 
 fn reason(status: u16) -> &'static str {

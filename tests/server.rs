@@ -38,7 +38,7 @@ fn start() -> SocketAddr {
 fn send(address: SocketAddr, request: impl AsRef<[u8]>) -> HttpResponse {
     let mut stream = TcpStream::connect(address).unwrap();
     stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
+        .set_read_timeout(Some(Duration::from_secs(10)))
         .unwrap();
     stream.write_all(request.as_ref()).unwrap();
     stream.shutdown(Shutdown::Write).unwrap();
@@ -170,6 +170,20 @@ fn loopback_transport_serves_stateful_crud_queries_and_conditionals() {
         "GET /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\n\r\n",
     );
     assert_eq!(initial.status, 200);
+}
+
+#[test]
+fn idle_connection_does_not_stop_later_requests() {
+    let address = start();
+    let idle = TcpStream::connect(address).unwrap();
+    idle.set_read_timeout(Some(Duration::from_secs(1))).unwrap();
+
+    let valid = send(
+        address,
+        "GET /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\n\r\n",
+    );
+    assert_eq!(valid.status, 200);
+    drop(idle);
 }
 
 #[test]

@@ -10,7 +10,7 @@ Resource state maps must not repeat keys. In `initial_state.resources` and `expe
 
 ## Simulator spec: `doppelstate.simulator/v1`
 
-A spec declares its initial state and every route the engine may execute. See [`fixtures/todo.simulator.json`](../fixtures/todo.simulator.json) for the complete example.
+A spec declares its initial state and every route the engine may execute. See [`fixtures/todo.simulator.json`](../fixtures/todo.simulator.json) and [`fixtures/notes.simulator.json`](../fixtures/notes.simulator.json) for complete examples.
 
 ```json
 {

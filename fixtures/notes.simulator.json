@@ -1,0 +1,97 @@
+{
+  "format": "doppelstate.simulator/v1",
+  "name": "local-notes",
+  "description": "A local notes API demonstrating queries, schemas, nested patches, and conditional writes.",
+  "fields": {
+    "notes": {
+      "title": {
+        "required": true,
+        "type": "string"
+      },
+      "pinned": {
+        "required": true,
+        "type": "boolean"
+      },
+      "position": {
+        "type": "integer"
+      },
+      "tags": {
+        "type": "array"
+      },
+      "metadata": {
+        "type": "object"
+      }
+    }
+  },
+  "initial_state": {
+    "resources": {
+      "notes": {
+        "note-1": {
+          "id": "note-1",
+          "title": "Release checklist",
+          "pinned": true,
+          "position": 2,
+          "tags": ["ops", "release"],
+          "metadata": {
+            "owner": "ada",
+            "review": {
+              "approved": false,
+              "score": 1
+            }
+          }
+        },
+        "note-2": {
+          "id": "note-2",
+          "title": "Ideas",
+          "pinned": false,
+          "position": 10,
+          "tags": ["personal"],
+          "metadata": {
+            "owner": "lin",
+            "review": {
+              "approved": false,
+              "score": 3
+            }
+          }
+        }
+      }
+    }
+  },
+  "operations": [
+    {
+      "name": "list_notes",
+      "method": "GET",
+      "path": "/notes",
+      "resource": "notes",
+      "action": "list"
+    },
+    {
+      "name": "get_note",
+      "method": "GET",
+      "path": "/notes/{id}",
+      "resource": "notes",
+      "action": "get"
+    },
+    {
+      "name": "create_note",
+      "method": "POST",
+      "path": "/notes",
+      "resource": "notes",
+      "action": "create"
+    },
+    {
+      "name": "update_note",
+      "method": "PATCH",
+      "path": "/notes/{id}",
+      "resource": "notes",
+      "action": "update"
+    },
+    {
+      "name": "delete_note",
+      "method": "DELETE",
+      "path": "/notes/{id}",
+      "resource": "notes",
+      "action": "delete"
+    }
+  ]
+}

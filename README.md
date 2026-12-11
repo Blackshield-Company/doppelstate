@@ -17,7 +17,7 @@ Doppelstate turns API behavior into small, stateful local simulators for AI agen
 - Byte-stable replay from fresh engines, with response status/body checks.
 - Data-driven HTTP 429 injection and response-only schema drift.
 - Recursive final-state differences with stable RFC 6901 JSON Pointer paths.
-- A local todo fixture; no external API or credentials are involved.
+- Local todo and notes fixtures; no external API or credentials are involved.
 - A std-only, sequential HTTP adapter bound to `127.0.0.1` by default.
 
 ## Run it
@@ -63,6 +63,7 @@ Tests cover state transitions, reset and instance isolation, repeatability, inje
 
 ## Documentation
 
+- [Included examples](docs/EXAMPLES.md)
 - [Data formats](docs/FORMATS.md)
 - [Architecture and determinism boundaries](docs/ARCHITECTURE.md)
 - [Integration boundaries](docs/INTEGRATION.md)

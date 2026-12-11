@@ -57,7 +57,7 @@ cargo run --quiet -- compare fixtures/todo.simulator.json fixtures/todo.mismatch
 cargo run --quiet -- serve --spec fixtures/todo.simulator.json --port 8080
 ```
 
-The server listens only on `127.0.0.1`; port `0` selects an available ephemeral port and prints the actual address to stderr. State persists across connections until the process stops. The adapter is sequential and supports one request per connection with `Content-Length` JSON bodies (maximum 1 MiB), 64 KiB headers, ETags, and query strings. It does not provide TLS, authentication, chunked encoding, keep-alive, concurrency, graceful shutdown, or remote binding. It is not production-hardened. See [Architecture](docs/ARCHITECTURE.md#http-transport-limits) for the transport boundary.
+The server listens only on `127.0.0.1`; port `0` selects an available ephemeral port and prints the actual address to stderr. State persists across connections until the process stops. The adapter is sequential and supports one request per connection with `Content-Length` JSON bodies (maximum 1 MiB), 64 KiB headers, ETags, and query strings. One slow client blocks all later connections until the five-second request deadline; there is no application queue or worker pool. The body limit does not bound total state or response sizes. The server does not provide TLS, authentication, chunked encoding, keep-alive, concurrency, graceful shutdown, or remote binding. It is not production-hardened. See [Architecture](docs/ARCHITECTURE.md#http-transport-limits) for the transport boundary.
 
 ## Verify
 

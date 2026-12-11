@@ -3,7 +3,7 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::process::{Command, Stdio};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use doppelstate::server::{DEFAULT_SERVER_ADDR, MAX_BODY_BYTES, Server};
 use doppelstate::spec::SimulatorSpec;
@@ -289,6 +289,64 @@ fn transport_enforces_header_body_and_incomplete_request_limits() {
         "GET /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\n\r\n",
     );
     assert_eq!(valid.status, 200);
+}
+
+#[test]
+fn slow_partial_client_serializes_other_connections_until_the_deadline() {
+    let address = start();
+    let mut slow = TcpStream::connect(address).unwrap();
+    slow.write_all(b"GET /todos HTTP/1.1\r\nhost: localhost\r\nx-slow: partial")
+        .unwrap();
+    thread::sleep(Duration::from_millis(100));
+
+    let started = Instant::now();
+    let waiting = send(
+        address,
+        "GET /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\n\r\n",
+    );
+    assert_eq!(waiting.status, 200);
+    assert!(
+        started.elapsed() >= Duration::from_secs(4),
+        "second connection was not serialized behind the slow client"
+    );
+    drop(slow);
+
+    let recovered = send(
+        address,
+        "GET /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\n\r\n",
+    );
+    assert_eq!(recovered.status, 200);
+}
+
+#[test]
+fn transport_accepts_exactly_one_mebibyte_json_body_and_recovers() {
+    let address = start();
+    let empty = serde_json::to_vec(&json!({"title": ""})).unwrap();
+    let padding = MAX_BODY_BYTES - empty.len();
+    let body = serde_json::to_vec(&json!({"title": "a".repeat(padding)})).unwrap();
+    assert_eq!(body.len(), MAX_BODY_BYTES);
+    let mut request = format!(
+        "PATCH /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\ncontent-length: {}\r\n\r\n",
+        body.len()
+    )
+    .into_bytes();
+    request.extend_from_slice(&body);
+
+    let large = send(address, request);
+    assert_eq!(large.status, 200);
+    assert_eq!(large.json()["title"].as_str().unwrap().len(), padding);
+
+    let restored = send(
+        address,
+        json_request(
+            "PATCH",
+            "/todos/todo-1",
+            &json!({"title": "small again"}),
+            &[],
+        ),
+    );
+    assert_eq!(restored.status, 200);
+    assert_eq!(restored.json()["title"], "small again");
 }
 
 #[test]

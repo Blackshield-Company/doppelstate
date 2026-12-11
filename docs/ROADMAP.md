@@ -20,7 +20,7 @@ Doppelstate is an experimental scaffold. Checked items are implemented and teste
 4. [x] Add deterministic ETags and conditional `If-Match` item requests.
 5. [x] Add declared per-field validation with aggregate errors.
 6. [ ] Add trace-level validation for injection semantics.
-7. [x] Add a limited sequential loopback HTTP adapter outside the engine, with integration tests.
+7. [x] Add a limited sequential loopback HTTP adapter outside the engine, with integration tests for malformed input, slow-client serialization, and request-size limits.
 8. [ ] Define compatibility rules and golden reports before adding new format versions.
 
 ## Offline capture ingestion

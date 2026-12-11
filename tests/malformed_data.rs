@@ -80,6 +80,10 @@ const INVALID_SPECS: &[(&str, &str)] = &[
     ("spec.record-id-missing.json", "matching string `id`"),
     ("spec.record-id-not-string.json", "matching string `id`"),
     ("spec.record-id-mismatch.json", "matching string `id`"),
+    (
+        "spec.reserved-id-character.json",
+        "non-empty single path segment",
+    ),
     ("spec.empty-operations.json", "at least one operation"),
     (
         "spec.blank-operation-name.json",
@@ -88,6 +92,19 @@ const INVALID_SPECS: &[(&str, &str)] = &[
     (
         "spec.duplicate-operation-name.json",
         "duplicate operation name `list_todos`",
+    ),
+    (
+        "spec.fields-unknown-collection.json",
+        "field rules reference unknown resource `missing`",
+    ),
+    ("spec.field-rule-id.json", "built-in `id` rule"),
+    (
+        "spec.fields-blank-name.json",
+        "field names in resource `todos` must not be empty",
+    ),
+    (
+        "spec.fields-initial-invalid.json",
+        "initial resource `todos/todo-1` failed validation at `/title`",
     ),
 ];
 
@@ -134,7 +151,7 @@ const INVALID_TRACES: &[(&str, &str)] = &[
     ("trace.unknown-top-level-field.json", "unknown field `seed`"),
     (
         "trace.unknown-request-field.json",
-        "unknown field `headers`",
+        "unknown field `unexpected`",
     ),
     (
         "trace.unknown-expected-field.json",
@@ -202,6 +219,23 @@ const INVALID_TRACES: &[(&str, &str)] = &[
     (
         "trace.status-above-range.json",
         "invalid expected HTTP status",
+    ),
+    ("trace.header-not-string.json", "invalid type: integer `1`"),
+    (
+        "trace.duplicate-header-name.json",
+        "repeats header `if-match`",
+    ),
+    (
+        "trace.exact-duplicate-header.json",
+        "duplicate header `x-test`",
+    ),
+    (
+        "trace.invalid-header-name.json",
+        "invalid header name `bad name`",
+    ),
+    (
+        "trace.header-control-character.json",
+        "contains a control character",
     ),
 ];
 
@@ -580,9 +614,9 @@ fn duplicate_resource_id_in_expected_final_state_is_rejected() {
 
 #[test]
 fn escaped_spellings_of_the_same_id_are_duplicates() {
-    // `todo-1` decodes to `todo-1`.
+    // `todo\u002d1` decodes to `todo-1`.
     let spec = spec_with_raw_resources(
-        r#"{ "todos": { "todo-1": { "id": "todo-1" }, "todo-1": { "id": "todo-1" } } }"#,
+        r#"{ "todos": { "todo\u002d1": { "id": "todo-1" }, "todo-1": { "id": "todo-1" } } }"#,
     );
     let error = SimulatorSpec::from_json_str(&spec).unwrap_err();
     assert!(

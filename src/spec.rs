@@ -18,6 +18,8 @@ pub struct SimulatorSpec {
     #[serde(default)]
     pub description: String,
     pub initial_state: State,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: BTreeMap<String, BTreeMap<String, FieldRule>>,
     pub operations: Vec<Operation>,
 }
 
@@ -26,6 +28,27 @@ pub struct SimulatorSpec {
 #[serde(deny_unknown_fields)]
 pub struct State {
     pub resources: BTreeMap<String, BTreeMap<String, Value>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldRule {
+    #[serde(default)]
+    pub required: bool,
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<FieldType>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldType {
+    String,
+    Number,
+    Integer,
+    Boolean,
+    Object,
+    Array,
+    Null,
 }
 
 /// The resource operation exposed at one method and path.
@@ -37,6 +60,22 @@ pub struct Operation {
     pub path: String,
     pub resource: String,
     pub action: Action,
+    #[serde(default, skip_serializing_if = "UpdateSemantics::is_default")]
+    pub update_semantics: UpdateSemantics,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UpdateSemantics {
+    #[default]
+    ShallowReplace,
+    MergePatch,
+}
+
+impl UpdateSemantics {
+    fn is_default(&self) -> bool {
+        *self == Self::ShallowReplace
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -51,7 +90,7 @@ pub enum Action {
 
 /// Resource IDs occupy exactly one non-empty item-route path segment.
 pub(crate) fn is_valid_resource_id(id: &str) -> bool {
-    !id.is_empty() && !id.contains('/')
+    !id.is_empty() && !id.contains(['/', '?', '#', '%'])
 }
 
 /// Rejects a present non-object value at a position that the format documents
@@ -152,7 +191,7 @@ impl SimulatorSpec {
             for (id, record) in records {
                 if !is_valid_resource_id(id) {
                     return Err(SpecError::Invalid(format!(
-                        "initial resource ID {id:?} in collection `{collection}` must be a non-empty single path segment without `/`"
+                        "initial resource ID {id:?} in collection `{collection}` must be a non-empty single path segment without `/`, `?`, `#`, or `%`"
                     )));
                 }
                 let object = record.as_object().ok_or_else(|| {
@@ -163,6 +202,37 @@ impl SimulatorSpec {
                 if object.get("id").and_then(Value::as_str) != Some(id) {
                     return Err(SpecError::Invalid(format!(
                         "initial resource `{collection}/{id}` must have a matching string `id`"
+                    )));
+                }
+            }
+        }
+        for (collection, rules) in &self.fields {
+            let Some(records) = self.initial_state.resources.get(collection) else {
+                return Err(SpecError::Invalid(format!(
+                    "field rules reference unknown resource `{collection}`"
+                )));
+            };
+            for name in rules.keys() {
+                if name.trim().is_empty() {
+                    return Err(SpecError::Invalid(format!(
+                        "field names in resource `{collection}` must not be empty"
+                    )));
+                }
+                if name == "id" {
+                    return Err(SpecError::Invalid(format!(
+                        "field rules in resource `{collection}` must not redefine the built-in `id` rule"
+                    )));
+                }
+            }
+            for (id, record) in records {
+                let object = record
+                    .as_object()
+                    .expect("initial records were checked as objects");
+                if let Some(error) = crate::validation::validate_fields(rules, object, true).first()
+                {
+                    return Err(SpecError::Invalid(format!(
+                        "initial resource `{collection}/{id}` failed validation at `{}`: {}",
+                        error.pointer, error.message
                     )));
                 }
             }
@@ -235,6 +305,15 @@ impl SimulatorSpec {
                 return Err(SpecError::Invalid(format!(
                     "operation `{}` references unknown resource `{}`",
                     operation.name, operation.resource
+                )));
+            }
+
+            if operation.action != Action::Update
+                && operation.update_semantics != UpdateSemantics::ShallowReplace
+            {
+                return Err(SpecError::Invalid(format!(
+                    "operation `{}` may set update_semantics only for update actions",
+                    operation.name
                 )));
             }
 

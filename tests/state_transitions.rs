@@ -8,6 +8,19 @@ fn engine() -> Engine {
     )
 }
 
+fn merge_engine() -> Engine {
+    let mut spec: Value =
+        serde_json::from_str(include_str!("../fixtures/todo.simulator.json")).unwrap();
+    let update = spec["operations"]
+        .as_array_mut()
+        .unwrap()
+        .iter_mut()
+        .find(|operation| operation["action"] == "update")
+        .unwrap();
+    update["update_semantics"] = Value::String("merge_patch".into());
+    Engine::new(SimulatorSpec::from_json_str(&spec.to_string()).unwrap())
+}
+
 fn request(method: &str, path: &str, body: Option<Value>) -> Request {
     Request {
         method: method.into(),
@@ -94,8 +107,8 @@ fn reset_restores_initial_state_and_instances_are_isolated() {
 }
 
 #[test]
-fn create_rejects_empty_and_slash_containing_ids() {
-    for id in ["", "a/b"] {
+fn create_rejects_empty_and_reserved_id_characters() {
+    for id in ["", "a/b", "a?b", "a#b", "a%b"] {
         let mut engine = engine();
         let response = engine.handle(request(
             "POST",
@@ -137,6 +150,91 @@ fn valid_created_id_works_with_all_item_routes() {
         engine.handle(request("GET", "/todos/todo-2", None)).status,
         404
     );
+}
+
+#[test]
+fn default_update_shallow_replaces_objects_and_stores_null() {
+    let mut engine = engine();
+    engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({"metadata": {"a": 1, "b": 2}})),
+    ));
+    let response = engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({"metadata": {"a": null, "c": 3}, "optional": null})),
+    ));
+
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body["metadata"], json!({"a": null, "c": 3}));
+    assert!(response.body.as_object().unwrap().contains_key("optional"));
+    assert_eq!(response.body["optional"], Value::Null);
+}
+
+#[test]
+fn update_applies_nested_json_merge_patch_atomically() {
+    let mut engine = merge_engine();
+    let initial = engine.snapshot();
+    let response = engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({
+            "metadata": {
+                "owner": "ada",
+                "flags": {"a": true, "b": false},
+                "history": [1, 2]
+            }
+        })),
+    ));
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body["metadata"]["owner"], "ada");
+
+    let response = engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({
+            "metadata": {
+                "owner": null,
+                "flags": {"a": null, "c": true},
+                "history": [3]
+            },
+            "missing": null
+        })),
+    ));
+    assert_eq!(response.status, 200);
+    assert_eq!(
+        response.body["metadata"],
+        json!({"flags": {"b": false, "c": true}, "history": [3]})
+    );
+    assert!(response.body.get("missing").is_none());
+    assert_eq!(response.body["id"], "todo-1");
+    assert_eq!(
+        response.body["title"],
+        initial.resources["todos"]["todo-1"]["title"]
+    );
+    assert_eq!(
+        engine.snapshot().resources["todos"]["todo-1"],
+        response.body
+    );
+}
+
+#[test]
+fn merge_patch_replaces_an_object_when_the_patch_is_a_scalar() {
+    let mut engine = merge_engine();
+    engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({"metadata": {"nested": true}})),
+    ));
+    let response = engine.handle(request(
+        "PATCH",
+        "/todos/todo-1",
+        Some(json!({"metadata": "compact"})),
+    ));
+
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body["metadata"], "compact");
 }
 
 #[test]

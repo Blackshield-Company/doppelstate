@@ -1,6 +1,6 @@
 # Roadmap
 
-Doppelstate is an experimental scaffold. This roadmap describes possible directions, not working features or commitments.
+Doppelstate is an experimental scaffold. Checked items are implemented and tested; unchecked items are possible directions, not working features or commitments.
 
 ## Current tracer bullet
 
@@ -8,15 +8,19 @@ Doppelstate is an experimental scaffold. This roadmap describes possible directi
 - [x] Deterministic CRUD resource transitions, snapshots, reset, and isolated replay.
 - [x] Exact response expectations and structural final-state comparison.
 - [x] Data-driven HTTP 429 and response-only schema drift.
-- [x] Local todo fixture, CLI validation/replay/comparison, and regression tests.
+- [x] Local todo and notes fixtures, CLI validation/replay/comparison, and regression tests.
+- [x] Machine-readable replay effects, initial-to-final differences, and a canonical execution-input plan hash.
 
 ## Near-term core hardening
 
-1. Add more negative fixtures and property tests for route matching, malformed data, reset sequences, and JSON Pointer escaping.
-2. Extend operation data only where fixtures demonstrate a need: query handling, nested patches, conditional requests, and richer validation are candidates, not current features.
-3. Add trace-level validation for injection semantics and clearer multi-error validation reports.
-4. Evaluate an optional local HTTP server only after the file-based engine remains fully covered and deterministic. Transport must stay outside the core.
-5. Define compatibility rules and golden reports before adding new format versions.
+1. [x] Add negative fixtures plus table-driven and deterministic property-style tests for route matching, malformed data, reset sequences, and JSON Pointer escaping.
+2. [x] Preserve shallow updates by default and offer opt-in nested RFC 7396 JSON Merge Patch updates with immutable resource IDs.
+3. [x] Add deterministic list query filtering and sorting.
+4. [x] Add deterministic ETags and conditional `If-Match` item requests.
+5. [x] Add declared per-field validation with aggregate errors.
+6. [ ] Add trace-level validation for injection semantics.
+7. [x] Add a limited sequential loopback HTTP adapter outside the engine, with integration tests.
+8. [ ] Define compatibility rules and golden reports before adding new format versions.
 
 ## Wireclaw capture ingestion
 
@@ -26,7 +30,7 @@ Later work could suggest specs from repeated captured routes, but generated sugg
 
 ## OpenShield safe planning against doppelstates
 
-Expose stable machine-readable reports that OpenShield can use to compare proposed request sequences in fresh doppelstates. Useful outputs include per-request effects, final-state differences, and a compact plan hash derived only from canonical input data.
+The machine-readable planning outputs are implemented: per-request effects, final-state differences, and a compact plan hash derived only from canonical input data. A direct OpenShield orchestration adapter remains future work.
 
 This integration should support exploration and regression checks, not authorize real mutations. Documentation must keep model fidelity and production safety claims separate.
 

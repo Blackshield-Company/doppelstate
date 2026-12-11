@@ -16,7 +16,7 @@
           }
         ]
       },
-      "headers": {
+      "unexpected": {
         "accept": "application/json"
       }
     }

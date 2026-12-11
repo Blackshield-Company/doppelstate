@@ -3,7 +3,10 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
-use crate::spec::{Action, SimulatorSpec, State, is_valid_resource_id};
+use crate::hash::{fnv1a64, hex_u64};
+use crate::query::ListQuery;
+use crate::spec::{Action, SimulatorSpec, State, UpdateSemantics, is_valid_resource_id};
+use crate::validation::{FieldError, invalid_id, validate_fields};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Request {
@@ -35,6 +38,14 @@ impl Response {
             headers: BTreeMap::new(),
             body: Value::Null,
         }
+    }
+
+    fn resource(status: u16, record: &Value) -> Self {
+        let mut response = Self::json(status, record.clone());
+        response
+            .headers
+            .insert("etag".into(), resource_etag(record));
+        response
     }
 }
 
@@ -69,11 +80,27 @@ impl Engine {
     /// Applies one request synchronously. Calls made in the same order produce
     /// the same state transitions and responses.
     pub fn handle(&mut self, request: Request) -> Response {
+        self.handle_with_headers(request, &BTreeMap::new())
+    }
+
+    /// Applies one request with case-insensitive HTTP header lookup.
+    pub fn handle_with_headers(
+        &mut self,
+        request: Request,
+        headers: &BTreeMap<String, String>,
+    ) -> Response {
+        let (route_path, raw_query) = request
+            .path
+            .split_once('?')
+            .map_or((request.path.as_str(), None), |(path, query)| {
+                (path, Some(query))
+            });
+        let raw_query = raw_query.filter(|query| !query.is_empty());
         let route = self.spec.operations.iter().find_map(|operation| {
             if operation.method != request.method {
                 return None;
             }
-            match_path(&operation.path, &request.path).map(|id| (operation.clone(), id))
+            match_path(&operation.path, route_path).map(|id| (operation.clone(), id))
         });
         let Some((operation, id)) = route else {
             return error_response(404, "route_not_found", "No operation matches this request");
@@ -85,67 +112,265 @@ impl Engine {
             .expect("validated operation resource must exist");
 
         match operation.action {
-            Action::List => Response::json(200, Value::Array(records.values().cloned().collect())),
+            Action::List => {
+                let query = match ListQuery::parse(raw_query) {
+                    Ok(query) => query,
+                    Err(message) => return error_response(400, "invalid_query", &message),
+                };
+                let mut matching: Vec<_> = records
+                    .iter()
+                    .filter(|(_, record)| query.matches(record))
+                    .collect();
+                matching.sort_by(|(first_id, first), (second_id, second)| {
+                    query.compare(first_id, first, second_id, second)
+                });
+                Response::json(
+                    200,
+                    Value::Array(
+                        matching
+                            .into_iter()
+                            .map(|(_, record)| record.clone())
+                            .collect(),
+                    ),
+                )
+            }
             Action::Get => {
-                let id = id.expect("get routes have an ID");
-                match records.get(&id) {
-                    Some(record) => Response::json(200, record.clone()),
-                    None => error_response(404, "not_found", "Resource not found"),
+                if raw_query.is_some() {
+                    return error_response(
+                        400,
+                        "invalid_query",
+                        "query strings are supported only on list routes",
+                    );
                 }
+                let id = id.expect("get routes have an ID");
+                let Some(record) = records.get(&id) else {
+                    return error_response(404, "not_found", "Resource not found");
+                };
+                if let Err(response) = check_precondition(headers, record) {
+                    return response;
+                }
+                Response::resource(200, record)
             }
             Action::Create => {
+                if raw_query.is_some() {
+                    return error_response(
+                        400,
+                        "invalid_query",
+                        "query strings are supported only on list routes",
+                    );
+                }
                 let Some(mut object) = request.body.and_then(|body| body.as_object().cloned())
                 else {
                     return error_response(422, "invalid_body", "Expected a JSON object body");
                 };
-                let Some(id) = object.get("id").and_then(Value::as_str).map(str::to_owned) else {
+                let valid_id = object
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                    .filter(|id| is_valid_resource_id(id));
+                if let Some(rules) = self
+                    .spec
+                    .fields
+                    .get(&operation.resource)
+                    .filter(|rules| !rules.is_empty())
+                {
+                    let mut errors = Vec::new();
+                    if valid_id.is_none() {
+                        errors.push(invalid_id());
+                    }
+                    errors.extend(validate_fields(rules, &object, true));
+                    if !errors.is_empty() {
+                        return validation_failed(errors);
+                    }
+                }
+                let Some(id) = valid_id else {
                     return error_response(
                         422,
                         "invalid_id",
-                        "A new resource needs a string `id` that is a non-empty single path segment without `/`",
+                        "A new resource needs a string `id` that is a non-empty single path segment without `/`, `?`, `#`, or `%`",
                     );
                 };
-                if !is_valid_resource_id(&id) {
-                    return error_response(
-                        422,
-                        "invalid_id",
-                        "A new resource needs a string `id` that is a non-empty single path segment without `/`",
-                    );
-                }
                 if records.contains_key(&id) {
                     return error_response(409, "conflict", "Resource ID already exists");
                 }
                 let record = Value::Object(std::mem::take(&mut object));
                 records.insert(id, record.clone());
-                Response::json(201, record)
+                Response::resource(201, &record)
             }
             Action::Update => {
-                let id = id.expect("update routes have an ID");
-                let Some(patch) = request.body.and_then(|body| body.as_object().cloned()) else {
-                    return error_response(422, "invalid_body", "Expected a JSON object body");
-                };
-                if patch
-                    .get("id")
-                    .is_some_and(|patch_id| patch_id.as_str() != Some(id.as_str()))
-                {
-                    return error_response(422, "invalid_id", "Resource IDs cannot be changed");
+                if raw_query.is_some() {
+                    return error_response(
+                        400,
+                        "invalid_query",
+                        "query strings are supported only on list routes",
+                    );
                 }
-                let Some(record) = records.get_mut(&id) else {
+                let id = id.expect("update routes have an ID");
+                let has_if_match = headers
+                    .keys()
+                    .any(|name| name.eq_ignore_ascii_case("if-match"));
+                let mut patch = None;
+                if !has_if_match {
+                    patch = Some(
+                        match validate_update_patch(
+                            &self.spec,
+                            &operation.resource,
+                            &id,
+                            request.body.as_ref(),
+                        ) {
+                            Ok(patch) => patch,
+                            Err(response) => return response,
+                        },
+                    );
+                }
+                let Some(current) = records.get(&id) else {
                     return error_response(404, "not_found", "Resource not found");
                 };
+                if let Err(response) = check_precondition(headers, current) {
+                    return response;
+                }
+                let patch = match patch {
+                    Some(patch) => patch,
+                    None => match validate_update_patch(
+                        &self.spec,
+                        &operation.resource,
+                        &id,
+                        request.body.as_ref(),
+                    ) {
+                        Ok(patch) => patch,
+                        Err(response) => return response,
+                    },
+                };
+                let record = records
+                    .get_mut(&id)
+                    .expect("resource was present before validation");
                 let object = record
                     .as_object_mut()
                     .expect("validated and created resources are objects");
-                merge_patch(object, patch);
-                Response::json(200, record.clone())
+                match operation.update_semantics {
+                    UpdateSemantics::ShallowReplace => shallow_replace(object, patch),
+                    UpdateSemantics::MergePatch => merge_patch(object, patch),
+                }
+                Response::resource(200, record)
             }
             Action::Delete => {
-                let id = id.expect("delete routes have an ID");
-                match records.remove(&id) {
-                    Some(_) => Response::no_content(),
-                    None => error_response(404, "not_found", "Resource not found"),
+                if raw_query.is_some() {
+                    return error_response(
+                        400,
+                        "invalid_query",
+                        "query strings are supported only on list routes",
+                    );
                 }
+                let id = id.expect("delete routes have an ID");
+                let Some(record) = records.get(&id) else {
+                    return error_response(404, "not_found", "Resource not found");
+                };
+                if let Err(response) = check_precondition(headers, record) {
+                    return response;
+                }
+                records.remove(&id);
+                Response::no_content()
             }
+        }
+    }
+}
+
+fn validate_update_patch(
+    spec: &SimulatorSpec,
+    resource: &str,
+    id: &str,
+    body: Option<&Value>,
+) -> Result<Map<String, Value>, Response> {
+    let Some(patch) = body.and_then(Value::as_object).cloned() else {
+        return Err(error_response(
+            422,
+            "invalid_body",
+            "Expected a JSON object body",
+        ));
+    };
+    let valid_patch_id = patch
+        .get("id")
+        .is_none_or(|patch_id| patch_id.as_str() == Some(id));
+    if let Some(rules) = spec.fields.get(resource).filter(|rules| !rules.is_empty()) {
+        let mut errors = Vec::new();
+        if !valid_patch_id {
+            errors.push(invalid_id());
+        }
+        errors.extend(validate_fields(rules, &patch, false));
+        if !errors.is_empty() {
+            return Err(validation_failed(errors));
+        }
+    } else if !valid_patch_id {
+        return Err(error_response(
+            422,
+            "invalid_id",
+            "Resource IDs cannot be changed",
+        ));
+    }
+    Ok(patch)
+}
+
+fn validation_failed(mut errors: Vec<FieldError>) -> Response {
+    errors
+        .sort_by(|first, second| (&first.pointer, first.code).cmp(&(&second.pointer, second.code)));
+    Response::json(
+        422,
+        json!({
+            "error": {
+                "code": "validation_failed",
+                "message": "Request body failed field validation",
+                "fields": errors
+            }
+        }),
+    )
+}
+
+fn resource_etag(record: &Value) -> String {
+    let canonical = serde_json::to_vec(record).expect("resource serialization cannot fail");
+    format!("\"{}\"", hex_u64(fnv1a64(&canonical)))
+}
+
+fn check_precondition(headers: &BTreeMap<String, String>, record: &Value) -> Result<(), Response> {
+    let values: Vec<_> = headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("if-match"))
+        .map(|(_, value)| value)
+        .collect();
+    if values.len() > 1 {
+        return Err(error_response(
+            400,
+            "invalid_header",
+            "If-Match must be declared only once, ignoring header-name case",
+        ));
+    }
+    let Some(value) = values.first() else {
+        return Ok(());
+    };
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(error_response(
+            400,
+            "invalid_header",
+            "If-Match must not be empty",
+        ));
+    }
+    let etag = resource_etag(record);
+    if value == "*" || value == etag {
+        return Ok(());
+    }
+    let mut response = error_response(
+        412,
+        "precondition_failed",
+        "The resource ETag does not match If-Match",
+    );
+    response.headers.insert("etag".into(), etag);
+    Err(response)
+}
+
+fn shallow_replace(record: &mut Map<String, Value>, patch: Map<String, Value>) {
+    for (key, value) in patch {
+        if key != "id" {
+            record.insert(key, value);
         }
     }
 }
@@ -153,8 +378,30 @@ impl Engine {
 fn merge_patch(record: &mut Map<String, Value>, patch: Map<String, Value>) {
     for (key, value) in patch {
         if key != "id" {
-            record.insert(key, value);
+            merge_patch_field(record, &key, value);
         }
+    }
+}
+
+fn merge_patch_value(target: &mut Value, patch: Value) {
+    let Value::Object(patch) = patch else {
+        *target = patch;
+        return;
+    };
+    if !target.is_object() {
+        *target = Value::Object(Map::new());
+    }
+    let object = target.as_object_mut().expect("target is an object");
+    for (key, value) in patch {
+        merge_patch_field(object, &key, value);
+    }
+}
+
+fn merge_patch_field(object: &mut Map<String, Value>, key: &str, value: Value) {
+    if value.is_null() {
+        object.remove(key);
+    } else {
+        merge_patch_value(object.entry(key).or_insert(Value::Null), value);
     }
 }
 

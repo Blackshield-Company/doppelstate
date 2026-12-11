@@ -8,11 +8,15 @@ Doppelstate's scaffold is a synchronous Rust library with a thin CLI. It deliber
 | --- | --- |
 | `src/spec.rs` | Parses and validates versioned simulator definitions and serializable resource state. |
 | `src/trace.rs` | Parses and validates versioned request/response traces and per-request injection data. |
-| `src/engine.rs` | Matches declared routes and applies ordered resource transitions to one owned state. |
+| `src/engine.rs` | Matches declared routes, enforces resource preconditions, and applies ordered transitions to one owned state. |
+| `src/hash.rs` | Provides the stable non-cryptographic hash used by resource validators and reports. |
+| `src/query.rs` | Parses deterministic list filters and sorting without accessing external state. |
+| `src/validation.rs` | Checks declared top-level field rules and produces stable per-field errors. |
 | `src/replay.rs` | Runs a trace from fresh initial state, applies injections, and records responses. |
 | `src/diff.rs` | Recursively compares JSON state with deterministic ordering and JSON Pointer paths. |
 | `src/compare.rs` | Combines response and final-state differences into one comparison report. |
-| `src/main.rs` | Loads local files and exposes `validate`, `replay`, and `compare`. |
+| `src/server.rs` | Adapts sequential loopback HTTP to engine requests without adding transport concerns to the core. |
+| `src/main.rs` | Loads local files and exposes `validate`, `replay`, `compare`, and `serve`. |
 
 There is no global mutable state. `Engine` owns both an immutable-by-convention clone of the initial state and its current state. `snapshot()` returns an owned clone. `reset()` replaces current state with a fresh clone of initial state, so later transitions cannot mutate earlier snapshots or another engine.
 
@@ -25,8 +29,9 @@ There is no global mutable state. `Engine` owns both an immutable-by-convention 
    - an HTTP 429 injection short-circuits the engine;
    - otherwise the engine applies the declared operation;
    - schema drift transforms the response object only;
-   - actual status/body are checked and the response is recorded.
-5. Return actual final state. Comparison separately diffs it against the trace's complete expected final state.
+   - actual status/body are checked and the response is recorded;
+   - the before/after state difference is recorded as that request's effect.
+5. Return the initial-to-final difference, canonical execution-input plan hash, and actual final state. Comparison separately diffs final state against the trace's complete expected final state.
 
 Response differences do not stop later requests. This preserves sequencing information and lets a report show cascading effects. Invalid drift targets stop replay with an error rather than silently ignoring requested behavior.
 
@@ -35,9 +40,10 @@ Response differences do not stop later requests. This preserves sequencing infor
 The current determinism argument is narrow and testable:
 
 - all state and route iteration that affects output uses ordered maps or trace order;
-- list responses are ordered by resource ID map key;
+- list responses are filtered deterministically and ordered by resource ID or by a declared sort field with resource-ID tiebreaks;
 - no wall clock, random number generator, process environment, networking, or filesystem access exists in the library engine;
 - faults are explicit trace data, not probabilistic events;
+- resource ETags hash compact canonical JSON with a fixed algorithm and contain no timestamps;
 - each replay starts from the same spec-owned initial state;
 - snapshots and resets clone state rather than sharing mutable references.
 
@@ -47,13 +53,21 @@ Determinism does **not** mean fidelity to a real provider. Doppelstate only know
 
 ## State and comparison model
 
-State is a map of collection names to maps of string resource IDs and arbitrary JSON object records. IDs are non-empty, slash-free single path segments in both initial state and create input. Create, update, and delete operations mutate exactly one declared collection. Updates use shallow top-level field replacement, not recursive JSON Merge Patch: nested objects are replaced wholesale and explicit null values are stored. Resource IDs are immutable during update; a supplied patch `id` must be a string matching the route ID.
+State is a map of collection names to maps of string resource IDs and arbitrary JSON object records. IDs are non-empty single path segments without `/`, `?`, `#`, or `%` in both initial state and create input. Create, update, and delete operations mutate exactly one declared collection. Updates use shallow top-level replacement with stored nulls by default. An update operation can opt into RFC 7396 JSON Merge Patch, where object members merge recursively, non-object values replace the previous value, and explicit null values delete fields. Resource IDs are immutable during update; a supplied patch `id` must be a string matching the route ID.
 
 Final-state comparison is structural. Objects and arrays are traversed recursively; differences are emitted in stable key/index order and classified as `changed`, `missing`, or `extra`. This avoids treating an absent value and an explicit JSON null as the same thing.
 
+## HTTP transport limits
+
+`Server` is an optional std-only adapter in `src/server.rs`; `Engine` and replay still contain no networking. `doppelstate serve --spec SPEC --port PORT` always binds `127.0.0.1` (default port 8080, port 0 for ephemeral selection). The Rust `Server::bind` API accepts an explicit socket address for embedders, but the CLI has no remote-bind option.
+
+The listener handles one connection and one request at a time. Engine state persists across connections in that process and resets only by restarting the server. Requests use HTTP/1.0 or HTTP/1.1, an absolute origin-form target made of visible ASCII characters without fragments, unique case-insensitive headers, and `Content-Length` containing only ASCII digits; bodies must be one JSON value of at most 1 MiB. Header values allow horizontal tab but reject other controls, as trace header validation does. Headers are limited to 64 KiB. Responses close the connection and contain no clock-derived fields. Each request has a five-second overall read/write deadline. Accept failures and per-connection I/O failures, including timeouts and early disconnects, close or skip only that connection and leave the accept loop running; they do not affect engine transitions.
+
+TLS, authentication, remote binding through the CLI, chunked bodies, request pipelining, keep-alive, concurrent request handling, graceful shutdown, and production hardening are intentionally absent. The server executes specs directly, not traces, so trace expectations and failure injection are unavailable over HTTP. Malformed transport input returns a JSON error and does not prevent later connections.
+
 ## Current boundaries
 
-- No HTTP transport, request concurrency, persistence, query parsing, headers in expectations, or authentication.
+- No request concurrency, persistence, headers in expectations, or authentication.
 - No arbitrary user callbacks, scripts, providers, or generated timestamps.
 - No capture conversion or wireclaw ingestion.
 - Only HTTP 429 and object-response schema drift are built in.

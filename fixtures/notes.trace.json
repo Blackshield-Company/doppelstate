@@ -1,0 +1,249 @@
+{
+  "format": "doppelstate.trace/v1",
+  "name": "notes-workflow",
+  "requests": [
+    {
+      "id": "list-by-position-descending",
+      "method": "GET",
+      "path": "/notes?sort=position&order=desc",
+      "expected": {
+        "status": 200,
+        "body": [
+          {
+            "id": "note-2",
+            "title": "Ideas",
+            "pinned": false,
+            "position": 10,
+            "tags": ["personal"],
+            "metadata": {"owner": "lin", "review": {"approved": false, "score": 3}}
+          },
+          {
+            "id": "note-1",
+            "title": "Release checklist",
+            "pinned": true,
+            "position": 2,
+            "tags": ["ops", "release"],
+            "metadata": {"owner": "ada", "review": {"approved": false, "score": 1}}
+          }
+        ]
+      }
+    },
+    {
+      "id": "filter-pinned",
+      "method": "GET",
+      "path": "/notes?pinned=true",
+      "expected": {
+        "status": 200,
+        "body": [
+          {
+            "id": "note-1",
+            "title": "Release checklist",
+            "pinned": true,
+            "position": 2,
+            "tags": ["ops", "release"],
+            "metadata": {"owner": "ada", "review": {"approved": false, "score": 1}}
+          }
+        ]
+      }
+    },
+    {
+      "id": "create-third",
+      "method": "POST",
+      "path": "/notes",
+      "body": {
+        "id": "note-3",
+        "title": "Local setups",
+        "pinned": false,
+        "position": 1,
+        "tags": ["dev"],
+        "metadata": {"owner": "sam", "review": {"approved": false, "score": 2}}
+      },
+      "expected": {
+        "status": 201,
+        "body": {
+          "id": "note-3",
+          "title": "Local setups",
+          "pinned": false,
+          "position": 1,
+          "tags": ["dev"],
+          "metadata": {"owner": "sam", "review": {"approved": false, "score": 2}}
+        }
+      }
+    },
+    {
+      "id": "nested-review-patch",
+      "method": "PATCH",
+      "path": "/notes/note-3",
+      "body": {
+        "tags": ["dev", "local"],
+        "metadata": {
+          "owner": null,
+          "review": {"approved": true}
+        }
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "id": "note-3",
+          "title": "Local setups",
+          "pinned": false,
+          "position": 1,
+          "tags": ["dev", "local"],
+          "metadata": {"review": {"approved": true, "score": 2}}
+        }
+      }
+    },
+    {
+      "id": "invalid-create-has-all-field-errors",
+      "method": "POST",
+      "path": "/notes",
+      "body": {
+        "id": "bad/id",
+        "pinned": "yes",
+        "position": 1.5
+      },
+      "expected": {
+        "status": 422,
+        "body": {
+          "error": {
+            "code": "validation_failed",
+            "message": "Request body failed field validation",
+            "fields": [
+              {"pointer": "/id", "code": "invalid_id", "message": "Expected a non-empty string ID without `/`, `?`, `#`, or `%`"},
+              {"pointer": "/pinned", "code": "invalid_type", "message": "Expected a boolean"},
+              {"pointer": "/position", "code": "invalid_type", "message": "Expected an integer"},
+              {"pointer": "/title", "code": "required", "message": "Field is required and must not be null or deleted"}
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "list-proves-invalid-create-did-not-write",
+      "method": "GET",
+      "path": "/notes?sort=position",
+      "expected": {
+        "status": 200,
+        "body": [
+          {
+            "id": "note-3",
+            "title": "Local setups",
+            "pinned": false,
+            "position": 1,
+            "tags": ["dev", "local"],
+            "metadata": {"review": {"approved": true, "score": 2}}
+          },
+          {
+            "id": "note-1",
+            "title": "Release checklist",
+            "pinned": true,
+            "position": 2,
+            "tags": ["ops", "release"],
+            "metadata": {"owner": "ada", "review": {"approved": false, "score": 1}}
+          },
+          {
+            "id": "note-2",
+            "title": "Ideas",
+            "pinned": false,
+            "position": 10,
+            "tags": ["personal"],
+            "metadata": {"owner": "lin", "review": {"approved": false, "score": 3}}
+          }
+        ]
+      }
+    },
+    {
+      "id": "conditional-pin-third",
+      "method": "PATCH",
+      "path": "/notes/note-3",
+      "headers": {
+        "If-Match": "*"
+      },
+      "body": {
+        "pinned": true
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "id": "note-3",
+          "title": "Local setups",
+          "pinned": true,
+          "position": 1,
+          "tags": ["dev", "local"],
+          "metadata": {"review": {"approved": true, "score": 2}}
+        }
+      }
+    },
+    {
+      "id": "conditional-delete-second",
+      "method": "DELETE",
+      "path": "/notes/note-2",
+      "headers": {
+        "If-Match": "*"
+      },
+      "expected": {
+        "status": 204,
+        "body": null
+      }
+    },
+    {
+      "id": "final-pinned-by-title",
+      "method": "GET",
+      "path": "/notes?pinned=true&sort=title",
+      "expected": {
+        "status": 200,
+        "body": [
+          {
+            "id": "note-3",
+            "title": "Local setups",
+            "pinned": true,
+            "position": 1,
+            "tags": ["dev", "local"],
+            "metadata": {"review": {"approved": true, "score": 2}}
+          },
+          {
+            "id": "note-1",
+            "title": "Release checklist",
+            "pinned": true,
+            "position": 2,
+            "tags": ["ops", "release"],
+            "metadata": {"owner": "ada", "review": {"approved": false, "score": 1}}
+          }
+        ]
+      }
+    }
+  ],
+  "expected_final_state": {
+    "resources": {
+      "notes": {
+        "note-1": {
+          "id": "note-1",
+          "title": "Release checklist",
+          "pinned": true,
+          "position": 2,
+          "tags": ["ops", "release"],
+          "metadata": {
+            "owner": "ada",
+            "review": {
+              "approved": false,
+              "score": 1
+            }
+          }
+        },
+        "note-3": {
+          "id": "note-3",
+          "title": "Local setups",
+          "pinned": true,
+          "position": 1,
+          "tags": ["dev", "local"],
+          "metadata": {
+            "review": {
+              "approved": true,
+              "score": 2
+            }
+          }
+        }
+      }
+    }
+  }
+}

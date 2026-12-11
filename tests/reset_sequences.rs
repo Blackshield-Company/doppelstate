@@ -127,7 +127,7 @@ fn created_and_deleted_records_do_not_leak_across_reset() {
 }
 
 #[test]
-fn reset_restores_fields_changed_by_update_including_nulls_and_new_fields() {
+fn reset_restores_fields_changed_by_update() {
     let mut engine = Engine::new(spec());
     let patched = engine.handle(request(
         "PATCH",
@@ -136,6 +136,7 @@ fn reset_restores_fields_changed_by_update_including_nulls_and_new_fields() {
     ));
     assert_eq!(patched.status, 200);
     assert_eq!(patched.body["title"], Value::Null);
+    assert!(patched.body.as_object().unwrap().contains_key("title"));
 
     engine.reset();
     let record = &engine.snapshot().resources["todos"]["todo-1"];

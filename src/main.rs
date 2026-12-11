@@ -1,11 +1,13 @@
 use std::fs;
 use std::io;
+use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use doppelstate::compare::compare;
 use doppelstate::replay::{ReplayError, replay};
+use doppelstate::server::Server;
 use doppelstate::spec::{SimulatorSpec, SpecError};
 use doppelstate::trace::{Trace, TraceError};
 use serde_json::json;
@@ -27,9 +29,26 @@ enum Command {
     /// Parse and semantically validate a simulator spec.
     Validate { spec: PathBuf },
     /// Replay a request/response trace against a fresh simulator.
-    Replay { spec: PathBuf, trace: PathBuf },
+    Replay {
+        spec: PathBuf,
+        trace: PathBuf,
+        #[arg(long, value_enum, default_value_t = ReportFormat::Json)]
+        report: ReportFormat,
+    },
+    /// Serve a simulator over sequential loopback HTTP.
+    Serve {
+        #[arg(long)]
+        spec: PathBuf,
+        #[arg(long, default_value_t = 8080)]
+        port: u16,
+    },
     /// Replay and compare expected responses and final resource state.
     Compare { spec: PathBuf, trace: PathBuf },
+}
+
+#[derive(Debug, Clone, Copy, ValueEnum)]
+enum ReportFormat {
+    Json,
 }
 
 #[derive(Debug, Error)]
@@ -46,6 +65,8 @@ enum CliError {
     Trace(#[from] TraceError),
     #[error(transparent)]
     Replay(#[from] ReplayError),
+    #[error("local HTTP server failed: {0}")]
+    Server(#[from] io::Error),
     #[error("could not serialize command output: {0}")]
     Output(#[from] serde_json::Error),
 }
@@ -76,13 +97,29 @@ fn execute(cli: Cli) -> Result<bool, CliError> {
             );
             Ok(true)
         }
-        Command::Replay { spec, trace } => {
+        Command::Replay {
+            spec,
+            trace,
+            report,
+        } => {
             let spec = SimulatorSpec::from_json_str(&read(&spec)?)?;
             let trace = Trace::from_json_str(&read(&trace)?)?;
-            let report = replay(&spec, &trace)?;
-            let matches = report.response_differences.is_empty();
-            println!("{}", serde_json::to_string_pretty(&report)?);
+            let report_data = replay(&spec, &trace)?;
+            let matches = report_data.response_differences.is_empty();
+            match report {
+                ReportFormat::Json => {
+                    println!("{}", serde_json::to_string_pretty(&report_data)?);
+                }
+            }
             Ok(matches)
+        }
+        Command::Serve { spec, port } => {
+            let spec = SimulatorSpec::from_json_str(&read(&spec)?)?;
+            let address = SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, port));
+            let server = Server::bind(spec, address)?;
+            eprintln!("doppelstate: listening on http://{}", server.local_addr()?);
+            server.run()?;
+            Ok(true)
         }
         Command::Compare { spec, trace } => {
             let spec = SimulatorSpec::from_json_str(&read(&spec)?)?;

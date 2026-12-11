@@ -4,30 +4,34 @@
 
 Doppelstate turns API behavior into small, stateful local simulators for AI agent development. It replays versioned JSON traces against deterministic resource state, injects declared failures, and compares expected with actual final state.
 
-> **Experimental scaffold:** Doppelstate is not a universal service virtualizer. The current core supports declared CRUD operations over JSON object resources with string IDs. It has no network server, traffic capture, wireclaw ingestion, authentication emulation, clock simulation, or automatic model inference.
+> **Experimental scaffold:** Doppelstate is not a universal service virtualizer. The current core supports declared CRUD operations over JSON object resources with string IDs. It has no traffic capture, wireclaw ingestion, authentication emulation, clock simulation, or automatic model inference. The optional HTTP adapter is limited to local development.
 
 ## What works
 
 - Versioned simulator-spec (`doppelstate.simulator/v1`) and request/response trace (`doppelstate.trace/v1`) JSON formats.
-- Ordered list, get, create, update, and delete transitions over isolated resource state.
+- Ordered list, get, create, shallow top-level update with opt-in recursive JSON Merge Patch, and delete transitions over isolated resource state.
+- List query filtering, stable sorting, and deterministic malformed-query errors.
+- Deterministic resource ETags and atomic `If-Match` checks for item reads and writes.
+- Optional collection schemas with required/type checks and sorted multi-field errors.
 - Owned snapshots and deterministic reset to the initial state.
 - Byte-stable replay from fresh engines, with response status/body checks.
 - Data-driven HTTP 429 injection and response-only schema drift.
 - Recursive final-state differences with stable RFC 6901 JSON Pointer paths.
-- A local todo fixture; no external API or credentials are involved.
+- Local todo and notes fixtures; no external API or credentials are involved.
+- A std-only, sequential HTTP adapter bound to `127.0.0.1` by default.
 
 ## Run it
 
-Requires a Rust toolchain with Cargo.
+Requires Rust 1.88 or newer with Cargo.
 
 ```sh
 cargo build
 cargo run --quiet -- validate fixtures/todo.simulator.json
-cargo run --quiet -- replay fixtures/todo.simulator.json fixtures/todo.trace.json
+cargo run --quiet -- replay --report json fixtures/todo.simulator.json fixtures/todo.trace.json
 cargo run --quiet -- compare fixtures/todo.simulator.json fixtures/todo.trace.json
 ```
 
-`replay` writes a `doppelstate.replay/v1` JSON report to stdout. `compare` writes both expected and actual final state plus any response or state differences. Commands exit with:
+`replay --report json` writes a `doppelstate.replay/v1` JSON report to stdout (JSON is also the default when `--report` is omitted). The report includes ordered responses, per-request state effects, an initial-to-final diff, and a stable canonical plan hash. `compare` writes both expected and actual final state plus any response or state differences. Commands exit with:
 
 - `0`: validation succeeded, or replay/comparison matched expectations;
 - `1`: a replay or comparison completed but found differences;
@@ -39,6 +43,14 @@ An intentionally mismatched fixture demonstrates the difference report and exit 
 cargo run --quiet -- compare fixtures/todo.simulator.json fixtures/todo.mismatch.trace.json
 ```
 
+## Loopback HTTP
+
+```sh
+cargo run --quiet -- serve --spec fixtures/todo.simulator.json --port 8080
+```
+
+The server listens only on `127.0.0.1`; port `0` selects an available ephemeral port and prints the actual address to stderr. State persists across connections until the process stops. The adapter is sequential and supports one request per connection with `Content-Length` JSON bodies (maximum 1 MiB), 64 KiB headers, ETags, and query strings. It does not provide TLS, authentication, chunked encoding, keep-alive, concurrency, graceful shutdown, or remote binding. It is not production-hardened. See [Architecture](docs/ARCHITECTURE.md#http-transport-limits) for the transport boundary.
+
 ## Verify
 
 ```sh
@@ -47,10 +59,11 @@ cargo clippy --all-targets -- -D warnings
 cargo test
 ```
 
-Tests cover state transitions, reset and instance isolation, repeatability, injected failures, malformed inputs, response expectations, state differences, and the real CLI commands.
+Tests cover state transitions, reset and instance isolation, repeatability, injected failures, malformed inputs, response expectations, state differences, real CLI commands, loopback HTTP, and generated route/reset/JSON Pointer cases.
 
 ## Documentation
 
+- [Included examples](docs/EXAMPLES.md)
 - [Data formats](docs/FORMATS.md)
 - [Architecture and determinism boundaries](docs/ARCHITECTURE.md)
 - [Integration boundaries](docs/INTEGRATION.md)

@@ -10,6 +10,7 @@ Doppelstate is an experimental scaffold. Checked items are implemented and teste
 - [x] Data-driven HTTP 429 and response-only schema drift.
 - [x] Local todo and notes fixtures, CLI validation/replay/comparison, and regression tests.
 - [x] Machine-readable replay effects, initial-to-final differences, and a canonical execution-input plan hash.
+- [x] Bounded offline conversion of the documented capture shape with credential redaction and golden traces.
 
 ## Near-term core hardening
 
@@ -22,9 +23,10 @@ Doppelstate is an experimental scaffold. Checked items are implemented and teste
 7. [x] Add a limited sequential loopback HTTP adapter outside the engine, with integration tests.
 8. [ ] Define compatibility rules and golden reports before adding new format versions.
 
-## Wireclaw capture ingestion
+## Offline capture ingestion
 
-Start with an offline, explicitly versioned wireclaw export adapter that emits candidate Doppelstate traces. Preserve request order, mark incomplete captures, and redact credentials before conversion. Add golden conversion tests using synthetic captures. Do not imply capture support until that adapter exists and its accepted input is documented.
+- [x] Convert the explicitly versioned `doppelstate.capture/v1` HAR-like JSON shape into candidate traces, preserving entry order and redacting declared credential locations before simulation. Input/output bounds, safe output creation, losses, malformed-input behavior, and golden conversion tests are documented.
+- [ ] Add a separately specified wireclaw export adapter. Wireclaw compatibility is not implemented or claimed by the generic capture converter.
 
 Later work could suggest specs from repeated captured routes, but generated suggestions should remain reviewable data rather than silently becoming trusted state models.
 

@@ -4,7 +4,7 @@
 
 Doppelstate turns API behavior into small, stateful local simulators for AI agent development. It replays versioned JSON traces against deterministic resource state, injects declared failures, and compares expected with actual final state.
 
-> **Experimental scaffold:** Doppelstate is not a universal service virtualizer. The current core supports declared CRUD operations over JSON object resources with string IDs. It has no traffic capture, wireclaw ingestion, authentication emulation, clock simulation, or automatic model inference. The optional HTTP adapter is limited to local development.
+> **Experimental scaffold:** Doppelstate is not a universal service virtualizer. The current core supports declared CRUD operations over JSON object resources with string IDs. Offline conversion accepts only the documented `doppelstate.capture/v1` shape; general HAR and wireclaw ingestion, authentication emulation, clock simulation, and automatic model inference are absent. The optional HTTP adapter is limited to local development.
 
 ## What works
 
@@ -18,6 +18,7 @@ Doppelstate turns API behavior into small, stateful local simulators for AI agen
 - Data-driven HTTP 429 injection and response-only schema drift.
 - Recursive final-state differences with stable RFC 6901 JSON Pointer paths.
 - Local todo and notes fixtures; no external API or credentials are involved.
+- Bounded offline capture-to-trace conversion with deterministic credential redaction and safe create-only output.
 - A std-only, sequential HTTP adapter bound to `127.0.0.1` by default.
 
 ## Run it
@@ -29,7 +30,14 @@ cargo build
 cargo run --quiet -- validate fixtures/todo.simulator.json
 cargo run --quiet -- replay --report json fixtures/todo.simulator.json fixtures/todo.trace.json
 cargo run --quiet -- compare fixtures/todo.simulator.json fixtures/todo.trace.json
+cargo run --quiet -- validate fixtures/notes.simulator.json
+cargo run --quiet -- compare fixtures/notes.simulator.json fixtures/notes.trace.json
+rm -f target/notes-converted.trace.json
+cargo run --quiet -- convert-capture fixtures/notes.capture.json --spec fixtures/notes.simulator.json --output target/notes-converted.trace.json
+cargo run --quiet -- compare fixtures/notes.simulator.json target/notes-converted.trace.json
 ```
+
+The notes workflow exercises filtering, sorting, schemas, merge patch, conditional writes, and rejected-write isolation. Capture conversion is offline and writes a new candidate trace; see [Offline capture conversion](docs/CAPTURE.md) for its accepted shape and safety limits.
 
 `replay --report json` writes a `doppelstate.replay/v1` JSON report to stdout (JSON is also the default when `--report` is omitted). The report includes ordered responses, per-request state effects, an initial-to-final diff, and a stable canonical plan hash. `compare` writes both expected and actual final state plus any response or state differences. Commands exit with:
 
@@ -55,8 +63,8 @@ The server listens only on `127.0.0.1`; port `0` selects an available ephemeral 
 
 ```sh
 cargo fmt --check
-cargo clippy --all-targets -- -D warnings
-cargo test
+cargo clippy --locked --all-targets -- -D warnings
+cargo test --locked --all
 ```
 
 Tests cover state transitions, reset and instance isolation, repeatability, injected failures, malformed inputs, response expectations, state differences, real CLI commands, loopback HTTP, and generated route/reset/JSON Pointer cases.
@@ -65,6 +73,7 @@ Tests cover state transitions, reset and instance isolation, repeatability, inje
 
 - [Included examples](docs/EXAMPLES.md)
 - [Data formats](docs/FORMATS.md)
+- [Offline capture conversion](docs/CAPTURE.md)
 - [Architecture and determinism boundaries](docs/ARCHITECTURE.md)
 - [Integration boundaries](docs/INTEGRATION.md)
 - [Roadmap and research lanes](docs/ROADMAP.md)

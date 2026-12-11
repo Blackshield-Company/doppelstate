@@ -15,8 +15,9 @@ Doppelstate's scaffold is a synchronous Rust library with a thin CLI. It deliber
 | `src/replay.rs` | Runs a trace from fresh initial state, applies injections, and records responses. |
 | `src/diff.rs` | Recursively compares JSON state with deterministic ordering and JSON Pointer paths. |
 | `src/compare.rs` | Combines response and final-state differences into one comparison report. |
+| `src/capture.rs` | Converts the bounded offline capture shape, redacts declared credential locations, and writes candidate traces without overwriting. |
 | `src/server.rs` | Adapts sequential loopback HTTP to engine requests without adding transport concerns to the core. |
-| `src/main.rs` | Loads local files and exposes `validate`, `replay`, `compare`, and `serve`. |
+| `src/main.rs` | Loads local files and exposes `validate`, `convert-capture`, `replay`, `compare`, and `serve`. |
 
 There is no global mutable state. `Engine` owns both an immutable-by-convention clone of the initial state and its current state. `snapshot()` returns an owned clone. `reset()` replaces current state with a fresh clone of initial state, so later transitions cannot mutate earlier snapshots or another engine.
 
@@ -69,7 +70,7 @@ TLS, authentication, remote binding through the CLI, chunked bodies, request pip
 
 - No request concurrency, persistence, headers in expectations, or authentication.
 - No arbitrary user callbacks, scripts, providers, or generated timestamps.
-- No capture conversion or wireclaw ingestion.
+- Offline conversion supports only `doppelstate.capture/v1`; general HAR and wireclaw ingestion are absent.
 - Only HTTP 429 and object-response schema drift are built in.
 - Only exact expected response bodies and complete expected final state are supported.
 

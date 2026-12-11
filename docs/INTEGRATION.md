@@ -10,6 +10,7 @@ A caller supplies a simulator spec and, for replay/comparison, a trace. The call
 doppelstate validate path/to/simulator.json
 doppelstate replay --report json path/to/simulator.json path/to/trace.json
 doppelstate compare path/to/simulator.json path/to/trace.json
+doppelstate convert-capture path/to/capture.json --spec path/to/simulator.json --output path/to/new-trace.json
 doppelstate serve --spec path/to/simulator.json --port 8080
 ```
 
@@ -17,11 +18,11 @@ When using the repository without installing the binary, prefix these commands w
 
 Exit code `0` means expectations matched, `1` means a completed replay/comparison found differences, and `2` means input or execution failed. Diagnostics for exit `2` go to stderr. `serve` is a long-running command and reports its loopback address on stderr. The HTTP adapter is sequential and local-development-only; its limits are documented in [Architecture](ARCHITECTURE.md#http-transport-limits).
 
-## Future wireclaw capture ingestion
+## Offline capture conversion
 
-**Not implemented.** A future wireclaw adapter should convert captured local API interactions into candidate `doppelstate.trace/v1` requests and expected responses. It should preserve order, redact secrets before data reaches Doppelstate, and make capture gaps explicit. Resource routes and initial state would still require a reviewed `doppelstate.simulator/v1` spec.
+`convert-capture` accepts only the explicitly documented `doppelstate.capture/v1` HAR-like shape. It preserves entry order, redacts declared credential locations before simulation, and uses a reviewed spec to derive candidate final state. The accepted shape, size bounds, losses, and create-only output behavior are in [Offline capture conversion](CAPTURE.md). Converted responses can differ from the spec and must be reviewed through `compare`.
 
-The first useful milestone is an offline converter from an explicitly documented wireclaw export file to candidate Doppelstate JSON. It must not claim arbitrary traffic compatibility or automatic state-model correctness. Doppelstate's core should remain unaware of wireclaw transport details.
+General HAR and wireclaw ingestion are **not implemented**. A future wireclaw adapter needs its own explicit export schema, capture-gap semantics, and golden tests rather than claiming compatibility through the generic converter. Doppelstate's engine remains unaware of capture transport details.
 
 ## OpenShield safe planning output
 

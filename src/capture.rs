@@ -500,8 +500,30 @@ impl<'de> Visitor<'de> for UniqueValueVisitor {
     }
 }
 
+/// Split camelCase boundaries (sessionId -> session_Id) before normalizing.
+fn split_camel_case(name: &str) -> String {
+    let chars = name.chars().collect::<Vec<_>>();
+    let mut output = String::with_capacity(name.len() + 4);
+    for (index, character) in chars.iter().enumerate() {
+        if index > 0 && character.is_ascii_uppercase() {
+            let previous = chars[index - 1];
+            let next_is_lower = chars
+                .get(index + 1)
+                .is_some_and(|next| next.is_ascii_lowercase());
+            if previous.is_ascii_lowercase()
+                || previous.is_ascii_digit()
+                || (previous.is_ascii_uppercase() && next_is_lower)
+            {
+                output.push('_');
+            }
+        }
+        output.push(*character);
+    }
+    output
+}
+
 fn is_sensitive(name: &str) -> bool {
-    let normalized = name
+    let normalized = split_camel_case(name)
         .chars()
         .map(|character| {
             if character.is_ascii_alphanumeric() {
@@ -511,24 +533,62 @@ fn is_sensitive(name: &str) -> bool {
             }
         })
         .collect::<String>();
-    matches!(
+    if matches!(
         normalized.as_str(),
         "cookie" | "set_cookie" | "session" | "session_id" | "key" | "sig"
-    ) || normalized.ends_with("_key")
-        || normalized.ends_with("_sig")
-        || normalized.ends_with("apikey")
+    ) || normalized.ends_with("apikey")
+        || normalized.ends_with("sessid")
+        || normalized.ends_with("sessionid")
+        || normalized.ends_with("sessionid")
         || [
-            "token",
-            "secret",
-            "password",
-            "passwd",
-            "auth",
-            "signature",
-            "jwt",
-            "credential",
+            "api_key",
+            "private_key",
+            "access_key",
+            "secret_key",
+            "signing_key",
+            "client_key",
         ]
         .iter()
+        .any(|suffix| normalized.ends_with(suffix))
+    {
+        return true;
+    }
+    let words = normalized
+        .split('_')
+        .filter(|word| !word.is_empty())
+        .collect::<Vec<_>>();
+    // Whole-word matches keep ordinary fields such as author, max_tokens,
+    // and sort_key untouched.
+    if words.iter().any(|word| {
+        matches!(
+            *word,
+            "secret"
+                | "password"
+                | "passwd"
+                | "auth"
+                | "signature"
+                | "sig"
+                | "jwt"
+                | "credential"
+                | "credentials"
+        )
+    }) {
+        return true;
+    }
+    if words.contains(&"token") && !words.contains(&"count") {
+        return true;
+    }
+    // Compounds written without separators.
+    ["secret", "password", "passwd", "signature", "credential"]
+        .iter()
         .any(|needle| normalized.contains(needle))
+        || normalized.match_indices("token").any(|(index, _)| {
+            let rest = &normalized[index + 5..];
+            !rest.starts_with('s') && !rest.starts_with("_count")
+        })
+        || ["authorization", "authentication", "oauth"]
+            .iter()
+            .any(|needle| normalized.contains(needle))
 }
 
 fn redact_json(value: &mut Value) -> usize {

@@ -264,6 +264,60 @@ fn normalized_redaction_covers_each_credential_family_without_touching_path_segm
 }
 
 #[test]
+fn redaction_handles_camel_case_names_and_leaves_ordinary_fields_alone() {
+    let sensitive = [
+        "sessionId",
+        "privateKey",
+        "accessKey",
+        "JSESSIONID",
+        "PHPSESSID",
+        "signingKey",
+        "hmacSig",
+        "authToken",
+        "clientSecret",
+    ];
+    let ordinary = [
+        "author",
+        "authority",
+        "authored_at",
+        "max_tokens",
+        "token_count",
+        "sort_key",
+        "partition_key",
+        "primary_key",
+    ];
+    let mut body = serde_json::Map::new();
+    for name in sensitive.iter().chain(ordinary.iter()) {
+        body.insert((*name).into(), json!(format!("value-{name}")));
+    }
+    let input = json!({
+        "format": CAPTURE_FORMAT_V1,
+        "name": "camel-case",
+        "entries": [{
+            "request": {"method": "POST", "path": "/notes", "headers": [], "body": body},
+            "response": {"status": 200, "body": {"safe": "kept"}}
+        }]
+    });
+    let conversion = convert_capture(
+        &Capture::from_json_str(&input.to_string()).unwrap(),
+        &spec(),
+    )
+    .unwrap();
+    let request = &conversion.trace.requests[0];
+    for name in sensitive {
+        assert_eq!(request.body.as_ref().unwrap()[name], REDACTED, "{name}");
+    }
+    for name in ordinary {
+        assert_eq!(
+            request.body.as_ref().unwrap()[name],
+            format!("value-{name}"),
+            "{name}"
+        );
+    }
+    assert_eq!(conversion.redactions, sensitive.len());
+}
+
+#[test]
 fn malformed_and_oversized_captures_are_rejected_deterministically() {
     let mut cases = vec![
         json!({"format": "other", "name": "x", "entries": [entry()]}),

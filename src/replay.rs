@@ -55,7 +55,7 @@ pub fn replay(spec: &SimulatorSpec, trace: &Trace) -> Result<ReplayReport, Repla
     for (sequence, request) in trace.requests.iter().enumerate() {
         let mut response = match &request.inject {
             Some(Injection::Http429 { retry_after }) => rate_limited(retry_after),
-            _ => engine.handle(request.as_request()),
+            _ => engine.handle_with_headers(request.as_request(), &request.headers),
         };
         if let Some(Injection::SchemaDrift {
             remove_fields,

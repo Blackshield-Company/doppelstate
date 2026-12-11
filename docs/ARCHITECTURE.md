@@ -8,7 +8,8 @@ Doppelstate's scaffold is a synchronous Rust library with a thin CLI. It deliber
 | --- | --- |
 | `src/spec.rs` | Parses and validates versioned simulator definitions and serializable resource state. |
 | `src/trace.rs` | Parses and validates versioned request/response traces and per-request injection data. |
-| `src/engine.rs` | Matches declared routes and applies ordered resource transitions to one owned state. |
+| `src/engine.rs` | Matches declared routes, enforces resource preconditions, and applies ordered transitions to one owned state. |
+| `src/hash.rs` | Provides the stable non-cryptographic hash used by resource validators and reports. |
 | `src/query.rs` | Parses deterministic list filters and sorting without accessing external state. |
 | `src/replay.rs` | Runs a trace from fresh initial state, applies injections, and records responses. |
 | `src/diff.rs` | Recursively compares JSON state with deterministic ordering and JSON Pointer paths. |
@@ -39,6 +40,7 @@ The current determinism argument is narrow and testable:
 - list responses are filtered deterministically and ordered by resource ID or by a declared sort field with resource-ID tiebreaks;
 - no wall clock, random number generator, process environment, networking, or filesystem access exists in the library engine;
 - faults are explicit trace data, not probabilistic events;
+- resource ETags hash compact canonical JSON with a fixed algorithm and contain no timestamps;
 - each replay starts from the same spec-owned initial state;
 - snapshots and resets clone state rather than sharing mutable references.
 

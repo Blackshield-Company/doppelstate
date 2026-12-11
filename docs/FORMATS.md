@@ -84,6 +84,12 @@ Query keys and values use percent decoding and `+` for spaces; path segments rem
 
 Malformed JSON, unsupported versions, duplicate routes or names, duplicate collection names or resource IDs, unknown resource references, invalid initial records or IDs, ambiguous route shapes, and action/path mismatches are validation errors.
 
+### Conditional item requests
+
+Successful `get`, `create`, and `update` responses include an `etag` header containing a quoted, strong validator. It is the lowercase hexadecimal FNV-1a 64-bit hash of the resource's compact canonical JSON. This is a deterministic change detector, not a cryptographic integrity mechanism. Schema drift changes only a response body, so it does not change the stored resource validator.
+
+`get`, `update`, and `delete` accept one optional `If-Match` request header. Header names are case-insensitive. The value may be `*` to match any existing resource or one exact ETag returned for that resource. Surrounding whitespace is ignored. A stale value returns `412 precondition_failed` with the current `etag` and leaves state unchanged. An empty value or duplicate header names that differ only by case return `400 invalid_header`. A missing resource returns 404 before precondition evaluation. Update responses carry the new ETag; delete responses have no body or ETag. Lists of ETags, weak validators, `If-None-Match`, and conditional list/create requests are not implemented.
+
 ## Request/response trace: `doppelstate.trace/v1`
 
 A trace is an ordered sequence of requests, exact expected responses, and one complete expected final state. See [`fixtures/todo.trace.json`](../fixtures/todo.trace.json).
@@ -129,7 +135,7 @@ A trace is an ordered sequence of requests, exact expected responses, and one co
 - `format`: exactly `doppelstate.trace/v1`.
 - `name`: non-empty trace name copied into replay reports.
 - `requests`: non-empty array, executed strictly in array order starting at sequence `0`. Request IDs must be non-empty and unique.
-- `method`, `path`, and optional `body`: the request passed to the engine.
+- `method`, `path`, optional `headers`, and optional `body`: the request passed to the engine. Header names must be nonempty HTTP tokens, unique ignoring ASCII case, and values must be strings without control characters. `If-Match` has the conditional semantics above; other headers are accepted as data but do not affect the engine.
 - `expected.status` and `expected.body`: compared exactly with the actual response. Headers are recorded but are not part of v1 response expectations.
 - `expected_final_state`: the complete expected state, not a patch. Comparison reports missing, extra, and changed values. Collection names and resource IDs must be unique, just as in `initial_state`.
 

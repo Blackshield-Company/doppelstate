@@ -26,6 +26,8 @@ pub struct TraceRequest {
     pub id: String,
     pub method: String,
     pub path: String,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub headers: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<Value>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -123,6 +125,27 @@ impl Trace {
                     request.id
                 )));
             }
+            let mut header_names = BTreeSet::new();
+            for (name, value) in &request.headers {
+                if !is_header_name(name) {
+                    return Err(TraceError::Invalid(format!(
+                        "request `{}` has an invalid header name `{name}`",
+                        request.id
+                    )));
+                }
+                if !header_names.insert(name.to_ascii_lowercase()) {
+                    return Err(TraceError::Invalid(format!(
+                        "request `{}` repeats header `{name}` with different casing",
+                        request.id
+                    )));
+                }
+                if value.chars().any(char::is_control) {
+                    return Err(TraceError::Invalid(format!(
+                        "request `{}` header `{name}` contains a control character",
+                        request.id
+                    )));
+                }
+            }
             if !(100..600).contains(&request.expected.status) {
                 return Err(TraceError::Invalid(format!(
                     "request `{}` has an invalid expected HTTP status",
@@ -132,6 +155,30 @@ impl Trace {
         }
         Ok(())
     }
+}
+
+fn is_header_name(name: &str) -> bool {
+    !name.is_empty()
+        && name.bytes().all(|byte| {
+            byte.is_ascii_alphanumeric()
+                || matches!(
+                    byte,
+                    b'!' | b'#'
+                        | b'$'
+                        | b'%'
+                        | b'&'
+                        | b'\''
+                        | b'*'
+                        | b'+'
+                        | b'-'
+                        | b'.'
+                        | b'^'
+                        | b'_'
+                        | b'`'
+                        | b'|'
+                        | b'~'
+                )
+        })
 }
 
 fn check_trace_shape(value: &Value) -> Result<(), String> {

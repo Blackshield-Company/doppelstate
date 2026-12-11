@@ -134,7 +134,7 @@ const INVALID_TRACES: &[(&str, &str)] = &[
     ("trace.unknown-top-level-field.json", "unknown field `seed`"),
     (
         "trace.unknown-request-field.json",
-        "unknown field `headers`",
+        "unknown field `unexpected`",
     ),
     (
         "trace.unknown-expected-field.json",

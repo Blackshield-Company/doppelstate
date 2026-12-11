@@ -3,6 +3,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value, json};
 
+use crate::hash::{fnv1a64, hex_u64};
 use crate::query::ListQuery;
 use crate::spec::{Action, SimulatorSpec, State, is_valid_resource_id};
 
@@ -37,6 +38,14 @@ impl Response {
             body: Value::Null,
         }
     }
+
+    fn resource(status: u16, record: &Value) -> Self {
+        let mut response = Self::json(status, record.clone());
+        response
+            .headers
+            .insert("etag".into(), resource_etag(record));
+        response
+    }
 }
 
 /// A stateful simulator. Every instance owns its initial and current state.
@@ -70,6 +79,15 @@ impl Engine {
     /// Applies one request synchronously. Calls made in the same order produce
     /// the same state transitions and responses.
     pub fn handle(&mut self, request: Request) -> Response {
+        self.handle_with_headers(request, &BTreeMap::new())
+    }
+
+    /// Applies one request with case-insensitive HTTP header lookup.
+    pub fn handle_with_headers(
+        &mut self,
+        request: Request,
+        headers: &BTreeMap<String, String>,
+    ) -> Response {
         let (route_path, raw_query) = request
             .path
             .split_once('?')
@@ -123,10 +141,13 @@ impl Engine {
                     );
                 }
                 let id = id.expect("get routes have an ID");
-                match records.get(&id) {
-                    Some(record) => Response::json(200, record.clone()),
-                    None => error_response(404, "not_found", "Resource not found"),
+                let Some(record) = records.get(&id) else {
+                    return error_response(404, "not_found", "Resource not found");
+                };
+                if let Err(response) = check_precondition(headers, record) {
+                    return response;
                 }
+                Response::resource(200, record)
             }
             Action::Create => {
                 if raw_query.is_some() {
@@ -159,7 +180,7 @@ impl Engine {
                 }
                 let record = Value::Object(std::mem::take(&mut object));
                 records.insert(id, record.clone());
-                Response::json(201, record)
+                Response::resource(201, &record)
             }
             Action::Update => {
                 if raw_query.is_some() {
@@ -170,6 +191,12 @@ impl Engine {
                     );
                 }
                 let id = id.expect("update routes have an ID");
+                let Some(current) = records.get(&id) else {
+                    return error_response(404, "not_found", "Resource not found");
+                };
+                if let Err(response) = check_precondition(headers, current) {
+                    return response;
+                }
                 let Some(patch) = request.body.and_then(|body| body.as_object().cloned()) else {
                     return error_response(422, "invalid_body", "Expected a JSON object body");
                 };
@@ -179,14 +206,14 @@ impl Engine {
                 {
                     return error_response(422, "invalid_id", "Resource IDs cannot be changed");
                 }
-                let Some(record) = records.get_mut(&id) else {
-                    return error_response(404, "not_found", "Resource not found");
-                };
+                let record = records
+                    .get_mut(&id)
+                    .expect("resource was present before validation");
                 let object = record
                     .as_object_mut()
                     .expect("validated and created resources are objects");
                 merge_patch(object, patch);
-                Response::json(200, record.clone())
+                Response::resource(200, record)
             }
             Action::Delete => {
                 if raw_query.is_some() {
@@ -197,13 +224,59 @@ impl Engine {
                     );
                 }
                 let id = id.expect("delete routes have an ID");
-                match records.remove(&id) {
-                    Some(_) => Response::no_content(),
-                    None => error_response(404, "not_found", "Resource not found"),
+                let Some(record) = records.get(&id) else {
+                    return error_response(404, "not_found", "Resource not found");
+                };
+                if let Err(response) = check_precondition(headers, record) {
+                    return response;
                 }
+                records.remove(&id);
+                Response::no_content()
             }
         }
     }
+}
+
+fn resource_etag(record: &Value) -> String {
+    let canonical = serde_json::to_vec(record).expect("resource serialization cannot fail");
+    format!("\"{}\"", hex_u64(fnv1a64(&canonical)))
+}
+
+fn check_precondition(headers: &BTreeMap<String, String>, record: &Value) -> Result<(), Response> {
+    let values: Vec<_> = headers
+        .iter()
+        .filter(|(name, _)| name.eq_ignore_ascii_case("if-match"))
+        .map(|(_, value)| value)
+        .collect();
+    if values.len() > 1 {
+        return Err(error_response(
+            400,
+            "invalid_header",
+            "If-Match must be declared only once, ignoring header-name case",
+        ));
+    }
+    let Some(value) = values.first() else {
+        return Ok(());
+    };
+    let value = value.trim();
+    if value.is_empty() {
+        return Err(error_response(
+            400,
+            "invalid_header",
+            "If-Match must not be empty",
+        ));
+    }
+    let etag = resource_etag(record);
+    if value == "*" || value == etag {
+        return Ok(());
+    }
+    let mut response = error_response(
+        412,
+        "precondition_failed",
+        "The resource ETag does not match If-Match",
+    );
+    response.headers.insert("etag".into(), etag);
+    Err(response)
 }
 
 fn merge_patch(record: &mut Map<String, Value>, patch: Map<String, Value>) {

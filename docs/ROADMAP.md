@@ -16,7 +16,7 @@ Doppelstate is an experimental scaffold. This roadmap describes possible directi
 2. [x] Apply nested RFC 7396 JSON Merge Patch updates with immutable resource IDs.
 3. [x] Add deterministic list query filtering and sorting.
 4. [x] Add deterministic ETags and conditional `If-Match` item requests.
-5. [ ] Add declared per-field validation with aggregate errors.
+5. [x] Add declared per-field validation with aggregate errors.
 6. [ ] Add trace-level validation for injection semantics.
 7. [ ] Evaluate an optional local HTTP server only after the file-based engine remains fully covered and deterministic. Transport must stay outside the core.
 8. [ ] Define compatibility rules and golden reports before adding new format versions.

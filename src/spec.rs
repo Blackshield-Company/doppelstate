@@ -18,6 +18,8 @@ pub struct SimulatorSpec {
     #[serde(default)]
     pub description: String,
     pub initial_state: State,
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub fields: BTreeMap<String, BTreeMap<String, FieldRule>>,
     pub operations: Vec<Operation>,
 }
 
@@ -26,6 +28,27 @@ pub struct SimulatorSpec {
 #[serde(deny_unknown_fields)]
 pub struct State {
     pub resources: BTreeMap<String, BTreeMap<String, Value>>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FieldRule {
+    #[serde(default)]
+    pub required: bool,
+    #[serde(rename = "type", default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<FieldType>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FieldType {
+    String,
+    Number,
+    Integer,
+    Boolean,
+    Object,
+    Array,
+    Null,
 }
 
 /// The resource operation exposed at one method and path.
@@ -163,6 +186,37 @@ impl SimulatorSpec {
                 if object.get("id").and_then(Value::as_str) != Some(id) {
                     return Err(SpecError::Invalid(format!(
                         "initial resource `{collection}/{id}` must have a matching string `id`"
+                    )));
+                }
+            }
+        }
+        for (collection, rules) in &self.fields {
+            let Some(records) = self.initial_state.resources.get(collection) else {
+                return Err(SpecError::Invalid(format!(
+                    "field rules reference unknown resource `{collection}`"
+                )));
+            };
+            for name in rules.keys() {
+                if name.trim().is_empty() {
+                    return Err(SpecError::Invalid(format!(
+                        "field names in resource `{collection}` must not be empty"
+                    )));
+                }
+                if name == "id" {
+                    return Err(SpecError::Invalid(format!(
+                        "field rules in resource `{collection}` must not redefine the built-in `id` rule"
+                    )));
+                }
+            }
+            for (id, record) in records {
+                let object = record
+                    .as_object()
+                    .expect("initial records were checked as objects");
+                if let Some(error) = crate::validation::validate_fields(rules, object, true).first()
+                {
+                    return Err(SpecError::Invalid(format!(
+                        "initial resource `{collection}/{id}` failed validation at `{}`: {}",
+                        error.pointer, error.message
                     )));
                 }
             }

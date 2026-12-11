@@ -12,3 +12,4 @@ mod query;
 pub mod replay;
 pub mod spec;
 pub mod trace;
+mod validation;

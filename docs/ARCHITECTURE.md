@@ -11,6 +11,7 @@ Doppelstate's scaffold is a synchronous Rust library with a thin CLI. It deliber
 | `src/engine.rs` | Matches declared routes, enforces resource preconditions, and applies ordered transitions to one owned state. |
 | `src/hash.rs` | Provides the stable non-cryptographic hash used by resource validators and reports. |
 | `src/query.rs` | Parses deterministic list filters and sorting without accessing external state. |
+| `src/validation.rs` | Checks declared top-level field rules and produces stable per-field errors. |
 | `src/replay.rs` | Runs a trace from fresh initial state, applies injections, and records responses. |
 | `src/diff.rs` | Recursively compares JSON state with deterministic ordering and JSON Pointer paths. |
 | `src/compare.rs` | Combines response and final-state differences into one comparison report. |

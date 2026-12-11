@@ -6,6 +6,7 @@ use serde_json::{Map, Value, json};
 use crate::hash::{fnv1a64, hex_u64};
 use crate::query::ListQuery;
 use crate::spec::{Action, SimulatorSpec, State, is_valid_resource_id};
+use crate::validation::{FieldError, invalid_id, validate_fields};
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Request {
@@ -161,20 +162,28 @@ impl Engine {
                 else {
                     return error_response(422, "invalid_body", "Expected a JSON object body");
                 };
-                let Some(id) = object.get("id").and_then(Value::as_str).map(str::to_owned) else {
+                let valid_id = object
+                    .get("id")
+                    .and_then(Value::as_str)
+                    .map(str::to_owned)
+                    .filter(|id| is_valid_resource_id(id));
+                if let Some(rules) = self.spec.fields.get(&operation.resource) {
+                    let mut errors = Vec::new();
+                    if valid_id.is_none() {
+                        errors.push(invalid_id());
+                    }
+                    errors.extend(validate_fields(rules, &object, true));
+                    if !errors.is_empty() {
+                        return validation_failed(errors);
+                    }
+                }
+                let Some(id) = valid_id else {
                     return error_response(
                         422,
                         "invalid_id",
                         "A new resource needs a string `id` that is a non-empty single path segment without `/`",
                     );
                 };
-                if !is_valid_resource_id(&id) {
-                    return error_response(
-                        422,
-                        "invalid_id",
-                        "A new resource needs a string `id` that is a non-empty single path segment without `/`",
-                    );
-                }
                 if records.contains_key(&id) {
                     return error_response(409, "conflict", "Resource ID already exists");
                 }
@@ -200,10 +209,19 @@ impl Engine {
                 let Some(patch) = request.body.and_then(|body| body.as_object().cloned()) else {
                     return error_response(422, "invalid_body", "Expected a JSON object body");
                 };
-                if patch
+                let valid_patch_id = patch
                     .get("id")
-                    .is_some_and(|patch_id| patch_id.as_str() != Some(id.as_str()))
-                {
+                    .is_none_or(|patch_id| patch_id.as_str() == Some(id.as_str()));
+                if let Some(rules) = self.spec.fields.get(&operation.resource) {
+                    let mut errors = Vec::new();
+                    if !valid_patch_id {
+                        errors.push(invalid_id());
+                    }
+                    errors.extend(validate_fields(rules, &patch, false));
+                    if !errors.is_empty() {
+                        return validation_failed(errors);
+                    }
+                } else if !valid_patch_id {
                     return error_response(422, "invalid_id", "Resource IDs cannot be changed");
                 }
                 let record = records
@@ -235,6 +253,21 @@ impl Engine {
             }
         }
     }
+}
+
+fn validation_failed(mut errors: Vec<FieldError>) -> Response {
+    errors
+        .sort_by(|first, second| (&first.pointer, first.code).cmp(&(&second.pointer, second.code)));
+    Response::json(
+        422,
+        json!({
+            "error": {
+                "code": "validation_failed",
+                "message": "Request body failed field validation",
+                "fields": errors
+            }
+        }),
+    )
 }
 
 fn resource_etag(record: &Value) -> String {

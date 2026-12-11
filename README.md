@@ -12,6 +12,7 @@ Doppelstate turns API behavior into small, stateful local simulators for AI agen
 - Ordered list, get, create, recursive JSON Merge Patch update, and delete transitions over isolated resource state.
 - List query filtering, stable sorting, and deterministic malformed-query errors.
 - Deterministic resource ETags and atomic `If-Match` checks for item reads and writes.
+- Optional collection schemas with required/type checks and sorted multi-field errors.
 - Owned snapshots and deterministic reset to the initial state.
 - Byte-stable replay from fresh engines, with response status/body checks.
 - Data-driven HTTP 429 injection and response-only schema drift.

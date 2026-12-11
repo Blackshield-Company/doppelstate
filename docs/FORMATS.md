@@ -46,6 +46,7 @@ A spec declares its initial state and every route the engine may execute. See [`
 - `name`: non-empty simulator name copied into replay reports.
 - `description`: optional human-readable text; it does not affect execution.
 - `initial_state.resources`: a non-empty map from collection names to resource maps. Resource maps are keyed by ID. Every record must be a JSON object whose string `id` equals its map key. IDs must be non-empty single path segments: empty IDs and IDs containing `/` are invalid.
+- `fields`: optional map from collection names to top-level field rules. Every collection must exist. Rule objects contain optional `required` (default false) and `type` (`string`, `number`, `integer`, `boolean`, `object`, `array`, or `null`). Field names must be nonempty and cannot redefine the built-in `id` rule.
 - `operations`: a non-empty ordered array. Operation names and method/path route pairs must be unique. Each operation references a declared collection.
 
 ### Operations
@@ -65,6 +66,39 @@ For routes with the same method, a static route and an item-ID route are ambiguo
 Create applies the same ID rule as initial-state validation. A created ID therefore always fits the single non-empty segment captured by an item route.
 
 Update applies **RFC 7396 JSON Merge Patch**. Supplied objects merge recursively, arrays and scalar values replace the previous value wholesale, and an explicit JSON `null` deletes the corresponding field. A null for a field that is already absent is a no-op. The resource `id` is the exception to normal merge behavior: if present in the root patch, it must be a string equal to the route ID and is never modified; a non-string or mismatched value returns `422 invalid_id`. An omitted `id` is allowed. Validation failures leave the original record unchanged.
+
+### Declared field validation
+
+The optional top-level `fields` map declares collection-wide rules:
+
+```json
+"fields": {
+  "todos": {
+    "title": {"required": true, "type": "string"},
+    "completed": {"required": true, "type": "boolean"},
+    "position": {"type": "integer"}
+  }
+}
+```
+
+Initial records must satisfy all required/type rules. Create requires declared required fields and checks every supplied declared field. Update remains partial: omitted fields are not required in the patch, but every supplied declared field is checked. A required field cannot be null or deleted; null deletes an optional field under merge-patch rules without a type error. Undeclared fields remain allowed. The built-in string/slash-free ID rule is checked separately but included in aggregate errors for schemas.
+
+All detected field failures are returned together, sorted by RFC 6901 pointer, as `422 validation_failed`:
+
+```json
+{
+  "error": {
+    "code": "validation_failed",
+    "message": "Request body failed field validation",
+    "fields": [
+      {"pointer": "/completed", "code": "invalid_type", "message": "Expected a boolean"},
+      {"pointer": "/title", "code": "required", "message": "Field is required and must not be null or deleted"}
+    ]
+  }
+}
+```
+
+No failed create or update changes state. Specs without field rules retain the original single-error `invalid_id` and `invalid_body` behavior. Non-object bodies still return `invalid_body` because there are no fields to inspect.
 
 Paths are local route keys, not URLs. Query strings are separated before route matching and are accepted only on `list` routes. Path segments are not percent decoded, and there is no host matching or network listener.
 

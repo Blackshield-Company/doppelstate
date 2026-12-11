@@ -10,6 +10,7 @@ pub mod engine;
 mod hash;
 mod query;
 pub mod replay;
+pub mod server;
 pub mod spec;
 pub mod trace;
 mod validation;

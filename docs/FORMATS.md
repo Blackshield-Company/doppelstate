@@ -100,7 +100,7 @@ All detected field failures are returned together, sorted by RFC 6901 pointer, a
 
 No failed create or update changes state. Specs without field rules retain the original single-error `invalid_id` and `invalid_body` behavior. Non-object bodies still return `invalid_body` because there are no fields to inspect.
 
-Paths are local route keys, not URLs. Query strings are separated before route matching and are accepted only on `list` routes. Path segments are not percent decoded, and there is no host matching or network listener.
+Paths are local route keys, not URLs. Query strings are separated before route matching and are accepted only on `list` routes. Path segments are not percent decoded and there is no host matching in the engine. The optional loopback HTTP adapter passes path targets to this same engine behavior.
 
 ### List queries
 

@@ -10,11 +10,12 @@ A caller supplies a simulator spec and, for replay/comparison, a trace. The call
 doppelstate validate path/to/simulator.json
 doppelstate replay --report json path/to/simulator.json path/to/trace.json
 doppelstate compare path/to/simulator.json path/to/trace.json
+doppelstate serve --spec path/to/simulator.json --port 8080
 ```
 
 When using the repository without installing the binary, prefix these commands with `cargo run --quiet --` instead of `doppelstate`.
 
-Exit code `0` means expectations matched, `1` means a completed replay/comparison found differences, and `2` means input or execution failed. Diagnostics for exit `2` go to stderr. This is the only stable automation contract in the experimental scaffold.
+Exit code `0` means expectations matched, `1` means a completed replay/comparison found differences, and `2` means input or execution failed. Diagnostics for exit `2` go to stderr. `serve` is a long-running command and reports its loopback address on stderr. The HTTP adapter is sequential and local-development-only; its limits are documented in [Architecture](ARCHITECTURE.md#http-transport-limits).
 
 ## Future wireclaw capture ingestion
 

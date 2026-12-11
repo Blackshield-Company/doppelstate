@@ -4,7 +4,7 @@
 
 Doppelstate turns API behavior into small, stateful local simulators for AI agent development. It replays versioned JSON traces against deterministic resource state, injects declared failures, and compares expected with actual final state.
 
-> **Experimental scaffold:** Doppelstate is not a universal service virtualizer. The current core supports declared CRUD operations over JSON object resources with string IDs. It has no network server, traffic capture, wireclaw ingestion, authentication emulation, clock simulation, or automatic model inference.
+> **Experimental scaffold:** Doppelstate is not a universal service virtualizer. The current core supports declared CRUD operations over JSON object resources with string IDs. It has no traffic capture, wireclaw ingestion, authentication emulation, clock simulation, or automatic model inference. The optional HTTP adapter is limited to local development.
 
 ## What works
 
@@ -18,6 +18,7 @@ Doppelstate turns API behavior into small, stateful local simulators for AI agen
 - Data-driven HTTP 429 injection and response-only schema drift.
 - Recursive final-state differences with stable RFC 6901 JSON Pointer paths.
 - A local todo fixture; no external API or credentials are involved.
+- A std-only, sequential HTTP adapter bound to `127.0.0.1` by default.
 
 ## Run it
 
@@ -41,6 +42,14 @@ An intentionally mismatched fixture demonstrates the difference report and exit 
 ```sh
 cargo run --quiet -- compare fixtures/todo.simulator.json fixtures/todo.mismatch.trace.json
 ```
+
+## Loopback HTTP
+
+```sh
+cargo run --quiet -- serve --spec fixtures/todo.simulator.json --port 8080
+```
+
+The server listens only on `127.0.0.1`; port `0` selects an available ephemeral port and prints the actual address to stderr. State persists across connections until the process stops. The adapter is sequential and supports one request per connection with `Content-Length` JSON bodies (maximum 1 MiB), 64 KiB headers, ETags, and query strings. It does not provide TLS, authentication, chunked encoding, keep-alive, concurrency, graceful shutdown, or remote binding. It is not production-hardened. See [Architecture](docs/ARCHITECTURE.md#http-transport-limits) for the transport boundary.
 
 ## Verify
 

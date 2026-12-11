@@ -19,7 +19,7 @@ Doppelstate is an experimental scaffold. This roadmap describes possible directi
 4. [x] Add deterministic ETags and conditional `If-Match` item requests.
 5. [x] Add declared per-field validation with aggregate errors.
 6. [ ] Add trace-level validation for injection semantics.
-7. [ ] Evaluate an optional local HTTP server only after the file-based engine remains fully covered and deterministic. Transport must stay outside the core.
+7. [x] Add a limited sequential loopback HTTP adapter outside the engine, with integration tests.
 8. [ ] Define compatibility rules and golden reports before adding new format versions.
 
 ## Wireclaw capture ingestion

@@ -15,7 +15,8 @@ Doppelstate's scaffold is a synchronous Rust library with a thin CLI. It deliber
 | `src/replay.rs` | Runs a trace from fresh initial state, applies injections, and records responses. |
 | `src/diff.rs` | Recursively compares JSON state with deterministic ordering and JSON Pointer paths. |
 | `src/compare.rs` | Combines response and final-state differences into one comparison report. |
-| `src/main.rs` | Loads local files and exposes `validate`, `replay`, and `compare`. |
+| `src/server.rs` | Adapts sequential loopback HTTP to engine requests without adding transport concerns to the core. |
+| `src/main.rs` | Loads local files and exposes `validate`, `replay`, `compare`, and `serve`. |
 
 There is no global mutable state. `Engine` owns both an immutable-by-convention clone of the initial state and its current state. `snapshot()` returns an owned clone. `reset()` replaces current state with a fresh clone of initial state, so later transitions cannot mutate earlier snapshots or another engine.
 
@@ -56,9 +57,17 @@ State is a map of collection names to maps of string resource IDs and arbitrary 
 
 Final-state comparison is structural. Objects and arrays are traversed recursively; differences are emitted in stable key/index order and classified as `changed`, `missing`, or `extra`. This avoids treating an absent value and an explicit JSON null as the same thing.
 
+## HTTP transport limits
+
+`Server` is an optional std-only adapter in `src/server.rs`; `Engine` and replay still contain no networking. `doppelstate serve --spec SPEC --port PORT` always binds `127.0.0.1` (default port 8080, port 0 for ephemeral selection). The Rust `Server::bind` API accepts an explicit socket address for embedders, but the CLI has no remote-bind option.
+
+The listener handles one connection and one request at a time. Engine state persists across connections in that process and resets only by restarting the server. Requests use HTTP/1.0 or HTTP/1.1, an absolute path target, unique case-insensitive headers, and `Content-Length`; bodies must be one JSON value of at most 1 MiB. Headers are limited to 64 KiB. Responses close the connection and contain no clock-derived fields. Transport read/write timeouts are five seconds and do not affect engine transitions.
+
+TLS, authentication, remote binding through the CLI, chunked bodies, request pipelining, keep-alive, concurrent request handling, graceful shutdown, and production hardening are intentionally absent. The server executes specs directly, not traces, so trace expectations and failure injection are unavailable over HTTP. Malformed transport input returns a JSON error and does not prevent later connections.
+
 ## Current boundaries
 
-- No HTTP transport, request concurrency, persistence, headers in expectations, or authentication.
+- No request concurrency, persistence, headers in expectations, or authentication.
 - No arbitrary user callbacks, scripts, providers, or generated timestamps.
 - No capture conversion or wireclaw ingestion.
 - Only HTTP 429 and object-response schema drift are built in.

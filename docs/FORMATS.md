@@ -100,7 +100,7 @@ All detected field failures are returned together, sorted by RFC 6901 pointer, a
 
 No failed create or update changes state. Specs without field rules retain the original single-error `invalid_id` and `invalid_body` behavior. Non-object bodies still return `invalid_body` because there are no fields to inspect.
 
-Paths are local route keys, not URLs. Query strings are separated before route matching and are accepted only on `list` routes. Path segments are not percent decoded and there is no host matching in the engine. The optional loopback HTTP adapter passes path targets to this same engine behavior.
+Paths are local route keys, not URLs. Query strings are separated before route matching and are accepted only on `list` routes. An empty query marker (`?` with no query text) is treated as absent on every route. Path segments are not percent decoded and there is no host matching in the engine. The optional loopback HTTP adapter passes path targets to this same engine behavior.
 
 ### List queries
 
@@ -114,7 +114,7 @@ Every parameter uses `key=value`. Keys other than the reserved `sort` and `order
 
 `sort` selects a top-level field; `order` is `asc` (the default) or `desc` and requires `sort`. Integers compare exactly at their full JSON integer width and sort before floating-point representation numbers; floating-point values use total ordering. This representation ranking avoids lossy mixed integer/float conversion above 2^53. Strings use lexical ordering, booleans use false-before-true, and other values have a deterministic JSON type/canonical-value ordering. Missing sort values are always last. Resource ID ascending is the tiebreaker and the default order when `sort` is absent.
 
-Query keys and values use percent decoding and `+` for spaces; path segments remain literal. Duplicate keys, empty names or segments, malformed percent escapes, invalid UTF-8, parameters without `=`, empty sort fields, and invalid order values return `400 invalid_query`. Any query on a non-list route returns the same error. Query failures never change state.
+Query keys and values use percent decoding and `+` for spaces; path segments remain literal. Duplicate keys, empty names or segments, malformed percent escapes, invalid UTF-8, parameters without `=`, empty sort fields, and invalid order values return `400 invalid_query`. Any nonempty query on a non-list route returns the same error. Query failures never change state.
 
 Malformed JSON, unsupported versions, duplicate routes or names, duplicate collection names or resource IDs, unknown resource references, invalid initial records or IDs, ambiguous route shapes, and action/path mismatches are validation errors.
 
@@ -169,7 +169,7 @@ A trace is an ordered sequence of requests, exact expected responses, and one co
 - `format`: exactly `doppelstate.trace/v1`.
 - `name`: non-empty trace name copied into replay reports.
 - `requests`: non-empty array, executed strictly in array order starting at sequence `0`. Request IDs must be non-empty and unique.
-- `method`, `path`, optional `headers`, and optional `body`: the request passed to the engine. Header names must be nonempty HTTP tokens, unique ignoring ASCII case, and values must be strings without control characters. `If-Match` has the conditional semantics above; other headers are accepted as data but do not affect the engine.
+- `method`, `path`, optional `headers`, and optional `body`: the request passed to the engine. Header names must be nonempty HTTP tokens, unique ignoring ASCII case, and values must be strings without control characters except horizontal tab, matching the HTTP adapter. Exact duplicate keys and case-variant duplicates are both load errors rather than last-value-wins. `If-Match` has the conditional semantics above; other headers are accepted as data but do not affect the engine.
 - `expected.status` and `expected.body`: compared exactly with the actual response. Headers are recorded but are not part of v1 response expectations.
 - `expected_final_state`: the complete expected state, not a patch. Comparison reports missing, extra, and changed values. Collection names and resource IDs must be unique, just as in `initial_state`.
 

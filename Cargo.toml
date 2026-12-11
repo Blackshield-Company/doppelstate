@@ -3,6 +3,7 @@ name = "doppelstate"
 repository = "https://github.com/Blackshield-Company/doppelstate"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.88"
 license = "Apache-2.0"
 description = "Deterministic, stateful local API simulators for AI agent development"
 

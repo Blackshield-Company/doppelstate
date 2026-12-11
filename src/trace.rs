@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt;
 
-use serde::{Deserialize, Serialize};
+use serde::de::{Error as _, MapAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::Value;
 use thiserror::Error;
 
@@ -26,7 +28,11 @@ pub struct TraceRequest {
     pub id: String,
     pub method: String,
     pub path: String,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    #[serde(
+        default,
+        skip_serializing_if = "BTreeMap::is_empty",
+        deserialize_with = "deserialize_headers"
+    )]
     pub headers: BTreeMap<String, String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub body: Option<Value>,
@@ -139,7 +145,10 @@ impl Trace {
                         request.id
                     )));
                 }
-                if value.chars().any(char::is_control) {
+                if value
+                    .chars()
+                    .any(|character| character.is_control() && character != '\t')
+                {
                     return Err(TraceError::Invalid(format!(
                         "request `{}` header `{name}` contains a control character",
                         request.id
@@ -155,6 +164,36 @@ impl Trace {
         }
         Ok(())
     }
+}
+
+fn deserialize_headers<'de, D>(deserializer: D) -> Result<BTreeMap<String, String>, D::Error>
+where
+    D: Deserializer<'de>,
+{
+    struct HeaderVisitor;
+
+    impl<'de> Visitor<'de> for HeaderVisitor {
+        type Value = BTreeMap<String, String>;
+
+        fn expecting(&self, formatter: &mut fmt::Formatter) -> fmt::Result {
+            formatter.write_str("a string-to-string header map")
+        }
+
+        fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
+        where
+            A: MapAccess<'de>,
+        {
+            let mut headers = BTreeMap::new();
+            while let Some((name, value)) = map.next_entry::<String, String>()? {
+                if headers.insert(name.clone(), value).is_some() {
+                    return Err(A::Error::custom(format!("duplicate header `{name}`")));
+                }
+            }
+            Ok(headers)
+        }
+    }
+
+    deserializer.deserialize_map(HeaderVisitor)
 }
 
 fn is_header_name(name: &str) -> bool {

@@ -95,6 +95,7 @@ impl Engine {
             .map_or((request.path.as_str(), None), |(path, query)| {
                 (path, Some(query))
             });
+        let raw_query = raw_query.filter(|query| !query.is_empty());
         let route = self.spec.operations.iter().find_map(|operation| {
             if operation.method != request.method {
                 return None;

@@ -1,0 +1,8 @@
+{
+  "format": "doppelstate.trace/v1",
+  "name": "invalid-exact-duplicate-header",
+  "requests": [
+    {"id": "read", "method": "GET", "path": "/todos/todo-1", "headers": {"x-test": "first", "x-test": "second"}, "expected": {"status": 200, "body": {}}}
+  ],
+  "expected_final_state": {"resources": {"todos": {}}}
+}

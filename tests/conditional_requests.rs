@@ -222,6 +222,9 @@ fn trace_header_names_and_values_are_validated() {
     let error = Trace::from_json_str(&value.to_string()).unwrap_err();
     assert!(error.to_string().contains("control character"));
 
+    value["requests"][0]["headers"] = json!({"x-test": "left\tright"});
+    assert!(Trace::from_json_str(&value.to_string()).is_ok());
+
     value["requests"][0]["headers"] = json!({"x-test": 1});
     assert!(Trace::from_json_str(&value.to_string()).is_err());
 }

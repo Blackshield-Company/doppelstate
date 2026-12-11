@@ -116,7 +116,7 @@ fn read_request(stream: &mut TcpStream, deadline: Instant) -> io::Result<ReadRes
     if parts.len() != 3
         || parts.iter().any(|part| part.is_empty())
         || !matches!(parts[2], "HTTP/1.0" | "HTTP/1.1")
-        || !parts[1].starts_with('/')
+        || !is_valid_request_target(parts[1])
         || !is_token(parts[0])
     {
         return Ok(bad_request(
@@ -161,6 +161,12 @@ fn read_request(stream: &mut TcpStream, deadline: Instant) -> io::Result<ReadRes
         }
         let value = value.trim_matches([' ', '\t']).to_owned();
         if name.eq_ignore_ascii_case("content-length") {
+            if value.is_empty() || !value.bytes().all(|byte| byte.is_ascii_digit()) {
+                return Ok(bad_request(
+                    "invalid_content_length",
+                    "Content-Length must contain only ASCII digits",
+                ));
+            }
             match value.parse::<usize>() {
                 Ok(length) => content_length = Some(length),
                 Err(_) => {
@@ -276,6 +282,13 @@ fn find_bytes(haystack: &[u8], needle: &[u8]) -> Option<usize> {
     haystack
         .windows(needle.len())
         .position(|window| window == needle)
+}
+
+fn is_valid_request_target(value: &str) -> bool {
+    value.starts_with('/')
+        && value
+            .bytes()
+            .all(|byte| (0x21..=0x7e).contains(&byte) && byte != b'#')
 }
 
 fn is_token(value: &str) -> bool {

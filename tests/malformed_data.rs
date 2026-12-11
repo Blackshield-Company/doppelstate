@@ -226,6 +226,10 @@ const INVALID_TRACES: &[(&str, &str)] = &[
         "repeats header `if-match`",
     ),
     (
+        "trace.exact-duplicate-header.json",
+        "duplicate header `x-test`",
+    ),
+    (
         "trace.invalid-header-name.json",
         "invalid header name `bad name`",
     ),

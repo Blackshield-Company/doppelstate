@@ -22,7 +22,7 @@ Doppelstate turns API behavior into small, stateful local simulators for AI agen
 
 ## Run it
 
-Requires a Rust toolchain with Cargo.
+Requires Rust 1.88 or newer with Cargo.
 
 ```sh
 cargo build

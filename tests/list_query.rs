@@ -176,6 +176,22 @@ fn non_list_routes_reject_queries_without_changing_state() {
 }
 
 #[test]
+fn empty_item_route_queries_are_absent() {
+    let mut engine = engine();
+    let response = engine.handle(request("GET", "/todos/a?", None));
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body["id"], "a");
+
+    let response = engine.handle(request(
+        "PATCH",
+        "/todos/a?",
+        Some(json!({"title": "changed"})),
+    ));
+    assert_eq!(response.status, 200);
+    assert_eq!(response.body["title"], "changed");
+}
+
+#[test]
 fn query_results_are_repeatable_across_reset_and_writes() {
     let mut engine = engine();
     let query = "/todos?completed=true&sort=score&order=desc";

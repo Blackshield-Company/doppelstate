@@ -203,12 +203,14 @@ fn malformed_transport_requests_do_not_stop_later_connections() {
     assert_eq!(duplicate.status, 400);
     assert_eq!(duplicate.json()["error"]["code"], "invalid_header");
 
-    let length = send(
-        address,
-        "POST /todos HTTP/1.1\r\nhost: localhost\r\ncontent-length: nope\r\n\r\n",
-    );
-    assert_eq!(length.status, 400);
-    assert_eq!(length.json()["error"]["code"], "invalid_content_length");
+    for value in ["nope", "+1", "1.0", "１"] {
+        let length = send(
+            address,
+            format!("POST /todos HTTP/1.1\r\nhost: localhost\r\ncontent-length: {value}\r\n\r\n"),
+        );
+        assert_eq!(length.status, 400);
+        assert_eq!(length.json()["error"]["code"], "invalid_content_length");
+    }
 
     let chunked = send(
         address,
@@ -226,6 +228,20 @@ fn malformed_transport_requests_do_not_stop_later_connections() {
     );
     assert_eq!(query.status, 400);
     assert_eq!(query.json()["error"]["code"], "invalid_query");
+
+    for target in [
+        "/todos/todo-1#fragment",
+        "/todos/\ttodo-1",
+        "/todos/todo-\u{7f}",
+        "/todos/é",
+    ] {
+        let invalid_target = send(
+            address,
+            format!("GET {target} HTTP/1.1\r\nhost: localhost\r\n\r\n"),
+        );
+        assert_eq!(invalid_target.status, 400);
+        assert_eq!(invalid_target.json()["error"]["code"], "invalid_http");
+    }
 
     let valid = send(
         address,

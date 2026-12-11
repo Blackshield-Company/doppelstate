@@ -37,3 +37,17 @@ cargo run --quiet -- serve --spec fixtures/notes.simulator.json --port 8080
 ```
 
 The HTTP server starts from initial state and does not replay the trace or its injections.
+
+## Offline capture conversion
+
+- Capture: [`fixtures/notes.capture.json`](../fixtures/notes.capture.json)
+- Golden trace: [`fixtures/notes.capture.trace.json`](../fixtures/notes.capture.trace.json)
+- Demonstrates ordered offline conversion, deterministic request IDs, two header redactions, spec-derived final state, and a clean comparison against the notes simulator. This is a third conversion fixture, not another hand-authored simulator example.
+
+```sh
+rm -f target/notes-converted.trace.json
+cargo run --quiet -- convert-capture fixtures/notes.capture.json --spec fixtures/notes.simulator.json --output target/notes-converted.trace.json
+cargo run --quiet -- compare fixtures/notes.simulator.json target/notes-converted.trace.json
+```
+
+The accepted capture shape, credential locations, size limits, conversion losses, and output safety rules are in [Offline capture conversion](CAPTURE.md).

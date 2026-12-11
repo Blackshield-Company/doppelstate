@@ -1,0 +1,164 @@
+{
+  "format": "doppelstate.trace/v1",
+  "name": "notes-offline-capture",
+  "requests": [
+    {
+      "id": "request-000001",
+      "method": "GET",
+      "path": "/notes/note-1",
+      "headers": {
+        "Authorization": "[redacted]",
+        "X-Request-Id": "capture-1"
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "id": "note-1",
+          "metadata": {
+            "owner": "ada",
+            "review": {
+              "approved": false,
+              "score": 1
+            }
+          },
+          "pinned": true,
+          "position": 2,
+          "tags": [
+            "ops",
+            "release"
+          ],
+          "title": "Release checklist"
+        }
+      }
+    },
+    {
+      "id": "request-000002",
+      "method": "POST",
+      "path": "/notes",
+      "headers": {
+        "Cookie": "[redacted]"
+      },
+      "body": {
+        "id": "note-3",
+        "metadata": {
+          "owner": "sam",
+          "review": {
+            "approved": false,
+            "score": 2
+          }
+        },
+        "pinned": false,
+        "position": 3,
+        "tags": [
+          "capture"
+        ],
+        "title": "Captured note"
+      },
+      "expected": {
+        "status": 201,
+        "body": {
+          "id": "note-3",
+          "metadata": {
+            "owner": "sam",
+            "review": {
+              "approved": false,
+              "score": 2
+            }
+          },
+          "pinned": false,
+          "position": 3,
+          "tags": [
+            "capture"
+          ],
+          "title": "Captured note"
+        }
+      }
+    },
+    {
+      "id": "request-000003",
+      "method": "PATCH",
+      "path": "/notes/note-3",
+      "body": {
+        "metadata": {
+          "owner": null,
+          "review": {
+            "approved": true
+          }
+        },
+        "pinned": true
+      },
+      "expected": {
+        "status": 200,
+        "body": {
+          "id": "note-3",
+          "metadata": {
+            "review": {
+              "approved": true,
+              "score": 2
+            }
+          },
+          "pinned": true,
+          "position": 3,
+          "tags": [
+            "capture"
+          ],
+          "title": "Captured note"
+        }
+      }
+    }
+  ],
+  "expected_final_state": {
+    "resources": {
+      "notes": {
+        "note-1": {
+          "id": "note-1",
+          "metadata": {
+            "owner": "ada",
+            "review": {
+              "approved": false,
+              "score": 1
+            }
+          },
+          "pinned": true,
+          "position": 2,
+          "tags": [
+            "ops",
+            "release"
+          ],
+          "title": "Release checklist"
+        },
+        "note-2": {
+          "id": "note-2",
+          "metadata": {
+            "owner": "lin",
+            "review": {
+              "approved": false,
+              "score": 3
+            }
+          },
+          "pinned": false,
+          "position": 10,
+          "tags": [
+            "personal"
+          ],
+          "title": "Ideas"
+        },
+        "note-3": {
+          "id": "note-3",
+          "metadata": {
+            "review": {
+              "approved": true,
+              "score": 2
+            }
+          },
+          "pinned": true,
+          "position": 3,
+          "tags": [
+            "capture"
+          ],
+          "title": "Captured note"
+        }
+      }
+    }
+  }
+}

@@ -1,6 +1,6 @@
 # Data formats
 
-Doppelstate currently has two input formats and one replay output format. Format identifiers are required strings, not numeric versions. A reader rejects unknown identifiers rather than guessing at compatibility. Incompatible changes require a new identifier and updated documentation.
+Doppelstate currently has three input formats and one replay output format. Format identifiers are required strings, not numeric versions. A reader rejects unknown identifiers rather than guessing at compatibility. Incompatible changes require a new identifier and updated documentation.
 
 All JSON object fields not documented for a format are rejected. Resource records themselves may contain arbitrary JSON fields.
 
@@ -203,6 +203,10 @@ The engine is not called. Doppelstate returns status 429, a deterministic `rate_
 ```
 
 The engine handles the request normally. Doppelstate then removes the listed response-object fields and adds/replaces the declared fields, in that order. Stored state is unchanged by this response transformation. Schema drift requires an object response body; applying it to an array, scalar, or null is a replay error.
+
+## Offline capture: `doppelstate.capture/v1`
+
+The offline converter accepts a bounded HAR-like root with `format`, `name`, and ordered `entries`; each entry has a request and response. It redacts declared credential locations, generates deterministic request IDs, and derives final state by running redacted requests against a supplied spec. This format is not general HAR or wireclaw compatibility. See [Offline capture conversion](CAPTURE.md) for the exact object shape, limits, redaction names, conversion losses, and output safety rules.
 
 ## Replay report: `doppelstate.replay/v1`
 

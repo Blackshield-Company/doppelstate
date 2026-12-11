@@ -1,0 +1,76 @@
+{
+  "format": "doppelstate.capture/v1",
+  "name": "notes-offline-capture",
+  "entries": [
+    {
+      "request": {
+        "method": "GET",
+        "path": "/notes/note-1",
+        "headers": [
+          {"name": "Authorization", "value": "Bearer synthetic-secret"},
+          {"name": "X-Request-Id", "value": "capture-1"}
+        ]
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "note-1",
+          "title": "Release checklist",
+          "pinned": true,
+          "position": 2,
+          "tags": ["ops", "release"],
+          "metadata": {"owner": "ada", "review": {"approved": false, "score": 1}}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "POST",
+        "path": "/notes",
+        "headers": [
+          {"name": "Cookie", "value": "session=synthetic-secret"}
+        ],
+        "body": {
+          "id": "note-3",
+          "title": "Captured note",
+          "pinned": false,
+          "position": 3,
+          "tags": ["capture"],
+          "metadata": {"owner": "sam", "review": {"approved": false, "score": 2}}
+        }
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "note-3",
+          "title": "Captured note",
+          "pinned": false,
+          "position": 3,
+          "tags": ["capture"],
+          "metadata": {"owner": "sam", "review": {"approved": false, "score": 2}}
+        }
+      }
+    },
+    {
+      "request": {
+        "method": "PATCH",
+        "path": "/notes/note-3",
+        "body": {
+          "pinned": true,
+          "metadata": {"owner": null, "review": {"approved": true}}
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "note-3",
+          "title": "Captured note",
+          "pinned": true,
+          "position": 3,
+          "tags": ["capture"],
+          "metadata": {"review": {"approved": true, "score": 2}}
+        }
+      }
+    }
+  ]
+}

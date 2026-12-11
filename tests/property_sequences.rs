@@ -1,4 +1,5 @@
-use std::collections::BTreeSet;
+use std::collections::btree_map::Entry;
+use std::collections::{BTreeMap, BTreeSet};
 
 use doppelstate::diff::{StateDifferenceKind, compare_states};
 use doppelstate::engine::{Engine, Request};
@@ -203,4 +204,108 @@ fn generated_json_pointer_tokens_escape_uniquely_and_resolve() {
     }
     assert_eq!(cases, 155);
     assert_eq!(paths.len(), cases);
+}
+
+#[test]
+fn generated_valid_crud_sequences_match_a_simple_model() {
+    let mut model = BTreeMap::from([(
+        "todo-1".to_owned(),
+        json!({"id": "todo-1", "title": "Write a simulator spec", "completed": false}),
+    )]);
+    let mut engine = Engine::new(spec());
+    let mut random = 0x9e3779b97f4a7c15_u64;
+    let mut operation_counts = [0_usize; 5];
+    let mut successful_writes = 0;
+
+    for index in 0..300 {
+        random = random
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        let id = format!("todo-{}", (random % 4) + 1);
+        let operation = ((random >> 32) % 5) as usize;
+        operation_counts[operation] += 1;
+        match operation {
+            0 => {
+                let record = json!({
+                    "id": id,
+                    "title": format!("generated-{index}"),
+                    "completed": index % 2 == 0,
+                    "metadata": {"step": index}
+                });
+                let response = engine.handle(request("POST", "/todos", Some(record.clone())));
+                match model.entry(id) {
+                    Entry::Occupied(_) => {
+                        assert_eq!(response.status, 409, "create step {index}");
+                    }
+                    Entry::Vacant(entry) => {
+                        assert_eq!(response.status, 201, "create step {index}");
+                        assert_eq!(response.body, record);
+                        entry.insert(record);
+                        successful_writes += 1;
+                    }
+                }
+            }
+            1 => {
+                let metadata = if index % 3 == 0 {
+                    Value::Null
+                } else {
+                    json!({"step": index})
+                };
+                let patch = json!({"completed": index % 2 == 0, "metadata": metadata});
+                let response = engine.handle(request(
+                    "PATCH",
+                    &format!("/todos/{id}"),
+                    Some(patch.clone()),
+                ));
+                if let Some(record) = model.get_mut(&id) {
+                    assert_eq!(response.status, 200, "update step {index}");
+                    let object = record.as_object_mut().unwrap();
+                    for (name, value) in patch.as_object().unwrap() {
+                        object.insert(name.clone(), value.clone());
+                    }
+                    assert_eq!(response.body, *record);
+                    successful_writes += 1;
+                } else {
+                    assert_eq!(response.status, 404, "update step {index}");
+                }
+            }
+            2 => {
+                let response = engine.handle(request("DELETE", &format!("/todos/{id}"), None));
+                if model.remove(&id).is_some() {
+                    assert_eq!(response.status, 204, "delete step {index}");
+                    assert_eq!(response.body, Value::Null);
+                    successful_writes += 1;
+                } else {
+                    assert_eq!(response.status, 404, "delete step {index}");
+                }
+            }
+            3 => {
+                let response = engine.handle(request("GET", &format!("/todos/{id}"), None));
+                if let Some(record) = model.get(&id) {
+                    assert_eq!(response.status, 200, "get step {index}");
+                    assert_eq!(&response.body, record);
+                } else {
+                    assert_eq!(response.status, 404, "get step {index}");
+                }
+            }
+            _ => {
+                let response = engine.handle(request("GET", "/todos", None));
+                assert_eq!(response.status, 200, "list step {index}");
+                assert_eq!(
+                    response.body,
+                    Value::Array(model.values().cloned().collect()),
+                    "list step {index}"
+                );
+            }
+        }
+        let expected = State {
+            resources: BTreeMap::from([("todos".to_owned(), model.clone())]),
+        };
+        assert_eq!(engine.snapshot(), expected, "state at step {index}");
+    }
+
+    assert!(operation_counts.iter().all(|count| *count > 0));
+    assert!(successful_writes > 20);
+    engine.reset();
+    assert_eq!(engine.snapshot(), spec().initial_state);
 }

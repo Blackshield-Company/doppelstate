@@ -292,6 +292,59 @@ fn transport_enforces_header_body_and_incomplete_request_limits() {
 }
 
 #[test]
+fn slow_partial_client_does_not_prevent_eventual_later_success() {
+    let address = start();
+    let mut slow = TcpStream::connect(address).unwrap();
+    slow.write_all(b"GET /todos HTTP/1.1\r\nhost: localhost\r\nx-slow: partial")
+        .unwrap();
+    thread::sleep(Duration::from_millis(100));
+
+    let waiting = send(
+        address,
+        "GET /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\n\r\n",
+    );
+    assert_eq!(waiting.status, 200);
+    drop(slow);
+
+    let recovered = send(
+        address,
+        "GET /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\n\r\n",
+    );
+    assert_eq!(recovered.status, 200);
+}
+
+#[test]
+fn transport_accepts_exactly_one_mebibyte_json_body_and_recovers() {
+    let address = start();
+    let empty = serde_json::to_vec(&json!({"title": ""})).unwrap();
+    let padding = MAX_BODY_BYTES - empty.len();
+    let body = serde_json::to_vec(&json!({"title": "a".repeat(padding)})).unwrap();
+    assert_eq!(body.len(), MAX_BODY_BYTES);
+    let mut request = format!(
+        "PATCH /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\ncontent-length: {}\r\n\r\n",
+        body.len()
+    )
+    .into_bytes();
+    request.extend_from_slice(&body);
+
+    let large = send(address, request);
+    assert_eq!(large.status, 200);
+    assert_eq!(large.json()["title"].as_str().unwrap().len(), padding);
+
+    let restored = send(
+        address,
+        json_request(
+            "PATCH",
+            "/todos/todo-1",
+            &json!({"title": "small again"}),
+            &[],
+        ),
+    );
+    assert_eq!(restored.status, 200);
+    assert_eq!(restored.json()["title"], "small again");
+}
+
+#[test]
 fn serve_cli_binds_loopback_and_exposes_the_real_port() {
     assert_eq!(DEFAULT_SERVER_ADDR.to_string(), "127.0.0.1:8080");
     let mut child = Command::new(env!("CARGO_BIN_EXE_doppelstate"))

@@ -201,6 +201,25 @@ fn request_headers(
         }
         let name = header.get("name")?.as_str()?.to_owned();
         let value = header.get("value")?.as_str()?.to_owned();
+        // Drop headers the capture format would reject, and report them as losses,
+        // so one bad header (for example an HTTP/2 pseudo-header) does not fail the import.
+        if !crate::trace::is_header_name(&name) {
+            losses.push(
+                entry_number,
+                "request header with an unsupported name was dropped",
+            );
+            continue;
+        }
+        if value
+            .chars()
+            .any(|character| character.is_control() && character != '\t')
+        {
+            losses.push(
+                entry_number,
+                "request header with a control character in its value was dropped",
+            );
+            continue;
+        }
         output.push(json!({"name": name, "value": value}));
     }
     Some(output)

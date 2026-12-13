@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Breaking
+
+- Trace validation is stricter for format v1: injection `retry_after` values must be canonical integer seconds from 0 to 86400, and a repeated name in `remove_fields` is now rejected. Traces that used other `retry_after` spellings, such as HTTP dates, now fail validation.
+
 ### Added
 
 - Add `convert-capture` for the documented, bounded `doppelstate.capture/v1` offline JSON shape.

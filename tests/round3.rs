@@ -274,3 +274,25 @@ fn lint_reports_actionable_multi_errors_and_inventory_is_clean() {
     ]);
     assert!(compared.status.success(), "{compared:?}");
 }
+
+#[test]
+fn har_import_drops_unsupported_request_headers_instead_of_failing() {
+    let mut har: Value =
+        serde_json::from_slice(include_bytes!("../fixtures/notes.har.json")).unwrap();
+    har["log"]["entries"][0]["request"]["headers"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": ":authority", "value": "example.test"}));
+    har["log"]["entries"][0]["request"]["headers"]
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "X-Bad", "value": "a\u{1}b"}));
+    let imported = import_har(&serde_json::to_vec(&har).unwrap()).unwrap();
+    assert_eq!(imported.report.imported_entries, 1);
+    let capture = serde_json::to_string(&imported.capture).unwrap();
+    assert!(!capture.contains(":authority"));
+    assert!(!capture.contains("X-Bad"));
+    let losses = serde_json::to_string(&imported.report).unwrap();
+    assert!(losses.contains("unsupported name"));
+    assert!(losses.contains("control character"));
+}

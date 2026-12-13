@@ -111,7 +111,7 @@ fn handle_pooled_connection(mut stream: TcpStream, engine: &Mutex<Engine>) {
             ReadResult::Response(response) => response,
             ReadResult::Request(request, headers) => engine
                 .lock()
-                .map_err(|_| io::Error::other("simulator state lock is unavailable"))?
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
                 .handle_with_headers(request, &headers),
         };
         write_response(&mut stream, response, deadline)

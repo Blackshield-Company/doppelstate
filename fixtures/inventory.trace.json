@@ -1,0 +1,67 @@
+{
+  "format": "doppelstate.trace/v1",
+  "name": "inventory-workflow",
+  "requests": [
+    {
+      "id": "list-initial",
+      "method": "GET",
+      "path": "/items",
+      "expected": {
+        "status": 200,
+        "body": [
+          {"id": "item-1", "name": "Keyboard", "quantity": 4, "location": "A-1", "active": true}
+        ]
+      }
+    },
+    {
+      "id": "create-monitor",
+      "method": "POST",
+      "path": "/items",
+      "body": {"id": "item-2", "name": "Monitor", "quantity": 2, "location": "B-1", "active": true},
+      "expected": {
+        "status": 201,
+        "body": {"id": "item-2", "name": "Monitor", "quantity": 2, "location": "B-1", "active": true}
+      }
+    },
+    {
+      "id": "move-monitor",
+      "method": "PATCH",
+      "path": "/items/item-2",
+      "body": {"quantity": 5, "location": "B-2"},
+      "expected": {
+        "status": 200,
+        "body": {"id": "item-2", "name": "Monitor", "quantity": 5, "location": "B-2", "active": true}
+      }
+    },
+    {
+      "id": "remove-keyboard",
+      "method": "DELETE",
+      "path": "/items/item-1",
+      "expected": {"status": 204, "body": null}
+    },
+    {
+      "id": "list-final",
+      "method": "GET",
+      "path": "/items",
+      "expected": {
+        "status": 200,
+        "body": [
+          {"id": "item-2", "name": "Monitor", "quantity": 5, "location": "B-2", "active": true}
+        ]
+      }
+    }
+  ],
+  "expected_final_state": {
+    "resources": {
+      "items": {
+        "item-2": {
+          "id": "item-2",
+          "name": "Monitor",
+          "quantity": 5,
+          "location": "B-2",
+          "active": true
+        }
+      }
+    }
+  }
+}

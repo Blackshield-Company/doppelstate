@@ -1,6 +1,6 @@
 # Offline capture conversion
 
-`convert-capture` converts the small, versioned, HAR-like JSON shape below into a candidate `doppelstate.trace/v1`. It is entirely offline. This is not general HAR support and does not read wireclaw exports; no wireclaw adapter is implemented.
+`convert-capture` converts the small, versioned, HAR-like JSON shape below into a candidate `doppelstate.trace/v1`. It is entirely offline. This custom capture format is not general HAR support and does not read wireclaw exports; a separate [HAR 1.2 subset importer](HAR.md) translates its accepted fields into this capture format.
 
 ```sh
 cargo run --quiet -- convert-capture fixtures/notes.capture.json \

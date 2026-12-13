@@ -16,8 +16,10 @@ Doppelstate's scaffold is a synchronous Rust library with a thin CLI. It deliber
 | `src/diff.rs` | Recursively compares JSON state with deterministic ordering and JSON Pointer paths. |
 | `src/compare.rs` | Combines response and final-state differences into one comparison report. |
 | `src/capture.rs` | Converts the bounded offline capture shape, redacts declared credential locations, and writes candidate traces without overwriting. |
-| `src/server.rs` | Adapts sequential loopback HTTP to engine requests without adding transport concerns to the core. |
-| `src/main.rs` | Loads local files and exposes `validate`, `convert-capture`, `replay`, `compare`, and `serve`. |
+| `src/har.rs` | Imports the documented HAR 1.2 subset into redacted captures with indexed, bounded loss reports. |
+| `src/lint.rs` | Aggregates actionable spec diagnostics with JSON Pointer locations. |
+| `src/server.rs` | Adapts loopback HTTP to engine requests, sequentially by default or through an opt-in fixed worker pool. |
+| `src/main.rs` | Loads bounded local files and exposes `validate`, `lint`, `import-har`, `convert-capture`, `replay`, `compare`, and `serve`. |
 
 There is no global mutable state. `Engine` owns both an immutable-by-convention clone of the initial state and its current state. `snapshot()` returns an owned clone. `reset()` replaces current state with a fresh clone of initial state, so later transitions cannot mutate earlier snapshots or another engine.
 
@@ -62,17 +64,19 @@ Final-state comparison is structural. Objects and arrays are traversed recursive
 
 `Server` is an optional std-only adapter in `src/server.rs`; `Engine` and replay still contain no networking. `doppelstate serve --spec SPEC --port PORT` always binds `127.0.0.1` (default port 8080, port 0 for ephemeral selection). The Rust `Server::bind` API accepts an explicit socket address for embedders, but the CLI has no remote-bind option.
 
-The listener handles one connection and one request at a time. A slow or idle client therefore blocks every later connection until its five-second overall read/write deadline expires; there is no worker pool or application-level wait queue, and any listen backlog is only the operating system's. Engine state persists across connections in that process and resets only by restarting the server. Requests use HTTP/1.0 or HTTP/1.1, an absolute origin-form target made of visible ASCII characters without fragments, unique case-insensitive headers, and `Content-Length` containing only ASCII digits; bodies must be one JSON value of at most 1 MiB. Header values allow horizontal tab but reject other controls, as trace header validation does. Headers are limited to 64 KiB. Responses close the connection and contain no clock-derived fields. Accept failures and per-connection I/O failures, including timeouts and early disconnects, close or skip only that connection and leave the accept loop running; they do not affect engine transitions.
+By default, the listener handles one connection and one request at a time. A slow or idle client therefore blocks every later connection until its five-second overall read/write deadline expires; there is no application-level wait queue, and any listen backlog is only the operating system's. `serve --workers N` explicitly opts into 1–32 fixed worker threads and a bounded synchronous queue holding at most `2 × N` accepted connections. Pool workers read requests concurrently, while engine transitions remain serialized through a mutex. Mutation order under concurrent requests depends on scheduling rather than accept order. A connection's five-second deadline starts when a worker begins handling it, not while it waits in the queue.
 
-The 1 MiB limit applies to each request body, not total simulator state or response size. Repeated writes can grow memory use, and list responses can exceed 1 MiB. There is no aggregate memory, response-size, connection-count, or rate limit beyond sequential processing and the per-connection deadline.
+Engine state persists across connections in that process and resets only by restarting the server. Requests use HTTP/1.0 or HTTP/1.1, an absolute origin-form target made of visible ASCII characters without fragments, unique case-insensitive headers, and `Content-Length` containing only ASCII digits; bodies must be one JSON value of at most 1 MiB. Header values allow horizontal tab but reject other controls, as trace header validation does. Headers are limited to 64 KiB. Responses close the connection and contain no clock-derived fields. Accept failures and per-connection I/O failures, including timeouts and early disconnects, close or skip only that connection and leave the accept loop running; they do not affect engine transitions.
 
-TLS, authentication, remote binding through the CLI, chunked bodies, request pipelining, keep-alive, concurrent request handling, graceful shutdown, and production hardening are intentionally absent. The server executes specs directly, not traces, so trace expectations and failure injection are unavailable over HTTP. Malformed transport input returns a JSON error and does not prevent later connections.
+The 1 MiB limit applies to each request body, not total simulator state or response size. Repeated writes can grow memory use, list responses can exceed 1 MiB, and pooled workers can hold several bodies simultaneously. There is no aggregate memory, response-size, or rate limit. The fixed pool bounds its application queue, but operating-system listen backlog and resource use remain outside that bound.
+
+TLS, authentication, remote binding through the CLI, chunked bodies, request pipelining, keep-alive, graceful shutdown, and production hardening are intentionally absent. The server executes specs directly, not traces, so trace expectations and failure injection are unavailable over HTTP. Malformed transport input returns a JSON error and does not prevent later connections.
 
 ## Current boundaries
 
-- No request concurrency, persistence, headers in expectations, or authentication.
+- Request concurrency is absent by default and available only through the bounded opt-in worker pool; persistence, headers in expectations, and authentication remain absent.
 - No arbitrary user callbacks, scripts, providers, or generated timestamps.
-- Offline conversion supports only `doppelstate.capture/v1`; general HAR and wireclaw ingestion are absent.
+- Offline conversion supports `doppelstate.capture/v1` plus the separately documented HAR 1.2 subset importer; general HAR and wireclaw ingestion are absent.
 - Only HTTP 429 and object-response schema drift are built in.
 - Only exact expected response bodies and complete expected final state are supported.
 

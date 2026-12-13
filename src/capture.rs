@@ -5,7 +5,7 @@ use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 use serde::de::{Error as _, MapAccess, SeqAccess, Visitor};
-use serde::{Deserialize, Deserializer};
+use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
 use thiserror::Error;
 
@@ -23,7 +23,7 @@ pub const REDACTED: &str = "[redacted]";
 const DUPLICATE_BODY_ERROR: &str = "duplicate JSON key in capture body";
 const MAX_ERROR_VALUE_CHARS: usize = 80;
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub struct Capture {
     format: String,
@@ -31,14 +31,14 @@ pub struct Capture {
     entries: Vec<CaptureEntry>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct CaptureEntry {
     request: CaptureRequest,
     response: CaptureResponse,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct CaptureRequest {
     method: String,
@@ -49,14 +49,14 @@ struct CaptureRequest {
     body: Option<Value>,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct CaptureHeader {
     name: String,
     value: String,
 }
 
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct CaptureResponse {
     status: u16,
@@ -74,13 +74,13 @@ pub struct Conversion {
 pub enum CaptureError {
     #[error("capture input exceeds the {MAX_CAPTURE_BYTES}-byte limit")]
     InputTooLarge,
-    #[error("converted trace exceeds the {MAX_CONVERTED_TRACE_BYTES}-byte limit")]
+    #[error("serialized output exceeds the {MAX_CONVERTED_TRACE_BYTES}-byte limit")]
     OutputTooLarge,
     #[error("invalid capture JSON: {0}")]
     Json(#[from] serde_json::Error),
     #[error("invalid capture JSON at line {line}, column {column}")]
     Parse { line: usize, column: usize },
-    #[error("could not serialize converted trace: {0}")]
+    #[error("could not serialize output: {0}")]
     Serialize(serde_json::Error),
     #[error("invalid capture: {0}")]
     Invalid(String),
@@ -88,7 +88,7 @@ pub enum CaptureError {
     Spec(#[from] SpecError),
     #[error(transparent)]
     Trace(#[from] TraceError),
-    #[error("could not create converted trace `{path}`: {source}")]
+    #[error("could not create output `{path}`: {source}")]
     Write {
         path: PathBuf,
         #[source]
@@ -206,6 +206,28 @@ impl Capture {
     }
 }
 
+pub fn redact_capture(capture: &Capture) -> Result<(Capture, usize), CaptureError> {
+    capture.validate()?;
+    let mut redacted = capture.clone();
+    let mut redactions = 0;
+    for entry in &mut redacted.entries {
+        let (path, count) = redact_path(&entry.request.path);
+        entry.request.path = path;
+        redactions += count;
+        for header in &mut entry.request.headers {
+            if is_sensitive(&header.name) {
+                header.value = REDACTED.to_owned();
+                redactions += 1;
+            }
+        }
+        if let Some(body) = &mut entry.request.body {
+            redactions += redact_json(body);
+        }
+        redactions += redact_json(&mut entry.response.body);
+    }
+    Ok((redacted, redactions))
+}
+
 pub fn convert_capture(
     capture: &Capture,
     spec: &SimulatorSpec,
@@ -266,10 +288,19 @@ pub fn convert_capture(
     Ok(Conversion { trace, redactions })
 }
 
+pub fn write_capture(path: &Path, capture: &Capture) -> Result<(), CaptureError> {
+    capture.validate()?;
+    write_serialized(path, capture)
+}
+
 pub fn write_converted_trace(path: &Path, trace: &Trace) -> Result<(), CaptureError> {
     trace.validate()?;
+    write_serialized(path, trace)
+}
+
+fn write_serialized<T: Serialize>(path: &Path, value: &T) -> Result<(), CaptureError> {
     let mut output = LimitedVec::new(MAX_CONVERTED_TRACE_BYTES);
-    if let Err(error) = serde_json::to_writer_pretty(&mut output, trace) {
+    if let Err(error) = serde_json::to_writer_pretty(&mut output, value) {
         if output.exceeded {
             return Err(CaptureError::OutputTooLarge);
         }
@@ -322,7 +353,7 @@ impl Write for LimitedVec {
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
         if bytes.len() > self.limit.saturating_sub(self.buf.len()) {
             self.exceeded = true;
-            return Err(io::Error::other("converted trace output limit exceeded"));
+            return Err(io::Error::other("serialized output limit exceeded"));
         }
         self.buf.extend_from_slice(bytes);
         Ok(bytes.len())
@@ -397,6 +428,13 @@ fn check_capture_shape(value: &Value) -> Result<(), String> {
         }
     }
     Ok(())
+}
+
+pub(crate) fn parse_unique_json(input: &str) -> Result<Value, serde_json::Error> {
+    let mut deserializer = serde_json::Deserializer::from_str(input);
+    let value = UniqueValue::deserialize(&mut deserializer)?;
+    deserializer.end()?;
+    Ok(value.0)
 }
 
 fn deserialize_optional_body<'de, D>(deserializer: D) -> Result<Option<Value>, D::Error>

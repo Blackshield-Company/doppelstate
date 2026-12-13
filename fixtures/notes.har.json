@@ -1,0 +1,31 @@
+{
+  "log": {
+    "version": "1.2",
+    "creator": {"name": "offline-fixture", "version": "1"},
+    "entries": [
+      {
+        "startedDateTime": "2024-01-01T00:00:00Z",
+        "request": {
+          "method": "GET",
+          "url": "https://example.test/notes/note-1",
+          "httpVersion": "HTTP/1.1",
+          "headers": [
+            {"name": "Authorization", "value": "Bearer synthetic-secret"},
+            {"name": "X-Request-Id", "value": "har-1"}
+          ],
+          "cookies": []
+        },
+        "response": {
+          "status": 200,
+          "statusText": "OK",
+          "headers": [{"name": "Content-Type", "value": "application/json"}],
+          "content": {
+            "mimeType": "application/json",
+            "text": "{\"id\":\"note-1\",\"title\":\"Release checklist\",\"pinned\":true,\"position\":2,\"tags\":[\"ops\",\"release\"],\"metadata\":{\"owner\":\"ada\",\"review\":{\"approved\":false,\"score\":1}}}"
+          }
+        },
+        "timings": {"send": 0, "wait": 1, "receive": 0}
+      }
+    ]
+  }
+}

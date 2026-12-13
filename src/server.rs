@@ -1,6 +1,8 @@
 use std::collections::BTreeMap;
 use std::io::{self, Read, Write};
 use std::net::{Ipv4Addr, Shutdown, SocketAddr, SocketAddrV4, TcpListener, TcpStream};
+use std::sync::{Arc, Mutex, mpsc};
+use std::thread;
 use std::time::{Duration, Instant};
 
 use crate::engine::{Engine, Request, Response, error_response};
@@ -9,10 +11,11 @@ use crate::spec::SimulatorSpec;
 pub const DEFAULT_SERVER_ADDR: SocketAddr =
     SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 8080));
 pub const MAX_BODY_BYTES: usize = 1024 * 1024;
+pub const MAX_SERVER_WORKERS: usize = 32;
 const MAX_HEADER_BYTES: usize = 64 * 1024;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 
-/// A sequential HTTP/1.x adapter. All simulation state remains in `Engine`.
+/// A loopback HTTP/1.x adapter. All simulation state remains in `Engine`.
 pub struct Server {
     listener: TcpListener,
     engine: Engine,
@@ -32,27 +35,88 @@ impl Server {
 
     pub fn run(mut self) -> io::Result<()> {
         for connection in self.listener.incoming() {
-            let Ok(mut stream) = connection else {
+            let Ok(stream) = connection else {
                 continue;
             };
-            let deadline = Instant::now() + REQUEST_TIMEOUT;
-            let result = (|| {
-                stream.set_write_timeout(Some(remaining(deadline)?))?;
-                let response = match read_request(&mut stream, deadline)? {
-                    ReadResult::Closed => return Ok(()),
-                    ReadResult::Response(response) => response,
-                    ReadResult::Request(request, headers) => {
-                        self.engine.handle_with_headers(request, &headers)
-                    }
-                };
-                write_response(&mut stream, response, deadline)
-            })();
-            if result.is_err() {
+            if handle_connection(stream, &mut self.engine).is_err() {
                 continue;
             }
         }
         Ok(())
     }
+
+    pub fn run_with_workers(self, worker_count: usize) -> io::Result<()> {
+        if worker_count == 0 || worker_count > MAX_SERVER_WORKERS {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidInput,
+                format!("worker count must be between 1 and {MAX_SERVER_WORKERS}"),
+            ));
+        }
+        let engine = Arc::new(Mutex::new(self.engine));
+        let (sender, receiver) = mpsc::sync_channel::<TcpStream>(worker_count * 2);
+        let receiver = Arc::new(Mutex::new(receiver));
+        let mut workers = Vec::with_capacity(worker_count);
+        for _ in 0..worker_count {
+            let receiver = Arc::clone(&receiver);
+            let engine = Arc::clone(&engine);
+            workers.push(thread::Builder::new().spawn(move || {
+                loop {
+                    let received = match receiver.lock() {
+                        Ok(receiver) => receiver.recv(),
+                        Err(_) => break,
+                    };
+                    let Ok(stream) = received else {
+                        break;
+                    };
+                    handle_pooled_connection(stream, &engine);
+                }
+            })?);
+        }
+        for connection in self.listener.incoming() {
+            match connection {
+                Ok(stream) => sender.send(stream).map_err(|_| {
+                    io::Error::new(io::ErrorKind::BrokenPipe, "HTTP worker queue closed")
+                })?,
+                Err(_) => continue,
+            }
+        }
+        drop(sender);
+        drop(receiver);
+        for worker in workers {
+            worker
+                .join()
+                .map_err(|_| io::Error::other("HTTP worker thread terminated unexpectedly"))?;
+        }
+        Ok(())
+    }
+}
+
+fn handle_connection(mut stream: TcpStream, engine: &mut Engine) -> io::Result<()> {
+    let deadline = Instant::now() + REQUEST_TIMEOUT;
+    stream.set_write_timeout(Some(remaining(deadline)?))?;
+    let response = match read_request(&mut stream, deadline)? {
+        ReadResult::Closed => return Ok(()),
+        ReadResult::Response(response) => response,
+        ReadResult::Request(request, headers) => engine.handle_with_headers(request, &headers),
+    };
+    write_response(&mut stream, response, deadline)
+}
+
+fn handle_pooled_connection(mut stream: TcpStream, engine: &Mutex<Engine>) {
+    let result = (|| {
+        let deadline = Instant::now() + REQUEST_TIMEOUT;
+        stream.set_write_timeout(Some(remaining(deadline)?))?;
+        let response = match read_request(&mut stream, deadline)? {
+            ReadResult::Closed => return Ok(()),
+            ReadResult::Response(response) => response,
+            ReadResult::Request(request, headers) => engine
+                .lock()
+                .unwrap_or_else(|poisoned| poisoned.into_inner())
+                .handle_with_headers(request, &headers),
+        };
+        write_response(&mut stream, response, deadline)
+    })();
+    drop(result);
 }
 
 struct HttpRequest {

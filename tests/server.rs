@@ -2,6 +2,7 @@ use std::collections::BTreeMap;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, SocketAddr, TcpStream};
 use std::process::{Command, Stdio};
+use std::sync::mpsc;
 use std::thread;
 use std::time::Duration;
 
@@ -31,6 +32,17 @@ fn start() -> SocketAddr {
     assert!(address.ip().is_loopback());
     thread::spawn(move || {
         let _ = server.run();
+    });
+    address
+}
+
+fn start_pooled(workers: usize) -> SocketAddr {
+    let spec = SimulatorSpec::from_json_str(SPEC).unwrap();
+    let server = Server::bind(spec, "127.0.0.1:0".parse().unwrap()).unwrap();
+    let address = server.local_addr().unwrap();
+    assert!(address.ip().is_loopback());
+    thread::spawn(move || {
+        let _ = server.run_with_workers(workers);
     });
     address
 }
@@ -347,39 +359,116 @@ fn transport_accepts_exactly_one_mebibyte_json_body_and_recovers() {
 #[test]
 fn serve_cli_binds_loopback_and_exposes_the_real_port() {
     assert_eq!(DEFAULT_SERVER_ADDR.to_string(), "127.0.0.1:8080");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_doppelstate"))
-        .arg("serve")
-        .arg("--spec")
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/fixtures/todo.simulator.json"
-        ))
-        .arg("--port")
-        .arg("0")
-        .stdout(Stdio::null())
-        .stderr(Stdio::piped())
-        .spawn()
+    for workers in [None, Some(2)] {
+        let mut command = Command::new(env!("CARGO_BIN_EXE_doppelstate"));
+        command
+            .arg("serve")
+            .arg("--spec")
+            .arg(concat!(
+                env!("CARGO_MANIFEST_DIR"),
+                "/fixtures/todo.simulator.json"
+            ))
+            .arg("--port")
+            .arg("0")
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped());
+        if let Some(workers) = workers {
+            command.arg("--workers").arg(workers.to_string());
+        }
+        let mut child = command.spawn().unwrap();
+        let mut line = String::new();
+        BufReader::new(child.stderr.take().unwrap())
+            .read_line(&mut line)
+            .unwrap();
+        assert!(
+            line.starts_with("doppelstate: listening on http://127.0.0.1:"),
+            "{line}"
+        );
+        let address = line
+            .trim()
+            .rsplit("http://")
+            .next()
+            .unwrap()
+            .parse()
+            .unwrap();
+        let response = send(
+            address,
+            "GET /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\n\r\n",
+        );
+        assert_eq!(response.status, 200);
+        child.kill().unwrap();
+        child.wait().unwrap();
+    }
+}
+
+#[test]
+fn serve_cli_rejects_out_of_bounds_worker_counts_before_binding() {
+    for workers in ["0", "33", "invalid"] {
+        let output = Command::new(env!("CARGO_BIN_EXE_doppelstate"))
+            .args([
+                "serve",
+                "--spec",
+                concat!(env!("CARGO_MANIFEST_DIR"), "/fixtures/todo.simulator.json"),
+                "--port",
+                "0",
+                "--workers",
+                workers,
+            ])
+            .output()
+            .unwrap();
+        assert_eq!(output.status.code(), Some(2), "{output:?}");
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(stderr.contains("workers must be an integer from 1 to 32"));
+        assert!(!stderr.contains("listening"));
+    }
+}
+
+#[test]
+fn worker_pool_allows_progress_while_another_client_is_slow() {
+    let address = start_pooled(2);
+    let mut slow = TcpStream::connect(address).unwrap();
+    slow.write_all(b"GET /todos HTTP/1.1\r\nhost: localhost\r\nx-slow: partial")
         .unwrap();
-    let mut line = String::new();
-    BufReader::new(child.stderr.take().unwrap())
-        .read_line(&mut line)
-        .unwrap();
-    assert!(
-        line.starts_with("doppelstate: listening on http://127.0.0.1:"),
-        "{line}"
-    );
-    let address = line
-        .trim()
-        .rsplit("http://")
-        .next()
-        .unwrap()
-        .parse()
-        .unwrap();
-    let response = send(
-        address,
-        "GET /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\n\r\n",
-    );
+    thread::sleep(Duration::from_millis(100));
+    let (sender, receiver) = mpsc::channel();
+    thread::spawn(move || {
+        let response = send(
+            address,
+            "GET /todos/todo-1 HTTP/1.1\r\nhost: localhost\r\n\r\n",
+        );
+        sender.send(response).unwrap();
+    });
+    let response = receiver
+        .recv_timeout(Duration::from_secs(1))
+        .expect("pooled request must not wait for the slow client");
     assert_eq!(response.status, 200);
-    child.kill().unwrap();
-    child.wait().unwrap();
+    drop(slow);
+}
+
+#[test]
+fn worker_pool_preserves_state_and_validates_worker_bounds() {
+    let address = start_pooled(3);
+    let created = send(
+        address,
+        json_request(
+            "POST",
+            "/todos",
+            &json!({"id":"todo-pool","title":"pooled","completed":false}),
+            &[],
+        ),
+    );
+    assert_eq!(created.status, 201);
+    let fetched = send(
+        address,
+        "GET /todos/todo-pool HTTP/1.1\r\nhost: localhost\r\n\r\n",
+    );
+    assert_eq!(fetched.status, 200);
+    assert_eq!(fetched.json()["title"], "pooled");
+
+    for workers in [0, doppelstate::server::MAX_SERVER_WORKERS + 1] {
+        let spec = SimulatorSpec::from_json_str(SPEC).unwrap();
+        let server = Server::bind(spec, "127.0.0.1:0".parse().unwrap()).unwrap();
+        let error = server.run_with_workers(workers).unwrap_err();
+        assert_eq!(error.kind(), std::io::ErrorKind::InvalidInput);
+    }
 }

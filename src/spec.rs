@@ -333,7 +333,7 @@ impl SimulatorSpec {
     }
 }
 
-fn static_and_id_routes_overlap(first: &str, second: &str) -> bool {
+pub(crate) fn static_and_id_routes_overlap(first: &str, second: &str) -> bool {
     let first_parts: Vec<_> = first.split('/').collect();
     let second_parts: Vec<_> = second.split('/').collect();
     let first_has_id = first_parts.contains(&"{id}");

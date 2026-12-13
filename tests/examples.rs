@@ -14,7 +14,7 @@ fn fixture(name: &str) -> PathBuf {
 
 #[test]
 fn included_examples_compare_cleanly_and_replay_deterministically() {
-    for name in ["todo", "notes"] {
+    for name in ["todo", "notes", "inventory"] {
         let spec = SimulatorSpec::from_json_str(
             &std::fs::read_to_string(fixture(&format!("{name}.simulator.json"))).unwrap(),
         )

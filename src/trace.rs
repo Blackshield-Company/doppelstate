@@ -12,6 +12,9 @@ use crate::spec::{State, require_object};
 
 /// The request/response trace format understood by this version of Doppelstate.
 pub const TRACE_FORMAT_V1: &str = "doppelstate.trace/v1";
+pub const MAX_INJECTION_FIELDS: usize = 64;
+pub const MAX_INJECTION_FIELD_BYTES: usize = 256;
+pub const MAX_RETRY_AFTER_SECONDS: u32 = 86_400;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -161,8 +164,74 @@ impl Trace {
                     request.id
                 )));
             }
+            validate_injection(request)?;
         }
         Ok(())
+    }
+}
+
+fn validate_injection(request: &TraceRequest) -> Result<(), TraceError> {
+    let Some(injection) = &request.inject else {
+        return Ok(());
+    };
+    let mut errors = Vec::new();
+    match injection {
+        Injection::Http429 { retry_after } => {
+            let canonical = !retry_after.is_empty()
+                && retry_after.bytes().all(|byte| byte.is_ascii_digit())
+                && (retry_after == "0" || !retry_after.starts_with('0'));
+            let bounded = retry_after
+                .parse::<u32>()
+                .is_ok_and(|seconds| seconds <= MAX_RETRY_AFTER_SECONDS);
+            if !canonical || !bounded {
+                errors.push(format!(
+                    "retry_after must be canonical ASCII seconds from 0 to {MAX_RETRY_AFTER_SECONDS}"
+                ));
+            }
+        }
+        Injection::SchemaDrift {
+            remove_fields,
+            add_fields,
+        } => {
+            if remove_fields.len() > MAX_INJECTION_FIELDS {
+                errors.push(format!(
+                    "remove_fields exceeds the {MAX_INJECTION_FIELDS}-field limit"
+                ));
+            }
+            if add_fields.len() > MAX_INJECTION_FIELDS {
+                errors.push(format!(
+                    "add_fields exceeds the {MAX_INJECTION_FIELDS}-field limit"
+                ));
+            }
+            let mut unique = BTreeSet::new();
+            for field in remove_fields {
+                if field.len() > MAX_INJECTION_FIELD_BYTES {
+                    errors.push(format!(
+                        "remove_fields contains a name over {MAX_INJECTION_FIELD_BYTES} bytes"
+                    ));
+                }
+                if !unique.insert(field) {
+                    errors.push("remove_fields contains a duplicate name".to_owned());
+                }
+            }
+            if add_fields
+                .keys()
+                .any(|field| field.len() > MAX_INJECTION_FIELD_BYTES)
+            {
+                errors.push(format!(
+                    "add_fields contains a name over {MAX_INJECTION_FIELD_BYTES} bytes"
+                ));
+            }
+        }
+    }
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(TraceError::Invalid(format!(
+            "request `{}` has invalid injection semantics: {}",
+            request.id,
+            errors.join("; ")
+        )))
     }
 }
 

@@ -1,0 +1,33 @@
+{
+  "format": "doppelstate.simulator/v1",
+  "name": "local-inventory",
+  "description": "A deterministic local inventory API with validated stock records.",
+  "initial_state": {
+    "resources": {
+      "items": {
+        "item-1": {
+          "id": "item-1",
+          "name": "Keyboard",
+          "quantity": 4,
+          "location": "A-1",
+          "active": true
+        }
+      }
+    }
+  },
+  "fields": {
+    "items": {
+      "name": {"required": true, "type": "string"},
+      "quantity": {"required": true, "type": "integer"},
+      "location": {"required": true, "type": "string"},
+      "active": {"required": true, "type": "boolean"}
+    }
+  },
+  "operations": [
+    {"name": "list_items", "method": "GET", "path": "/items", "resource": "items", "action": "list"},
+    {"name": "get_item", "method": "GET", "path": "/items/{id}", "resource": "items", "action": "get"},
+    {"name": "create_item", "method": "POST", "path": "/items", "resource": "items", "action": "create"},
+    {"name": "update_item", "method": "PATCH", "path": "/items/{id}", "resource": "items", "action": "update", "update_semantics": "merge_patch"},
+    {"name": "delete_item", "method": "DELETE", "path": "/items/{id}", "resource": "items", "action": "delete"}
+  ]
+}

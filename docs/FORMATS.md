@@ -1,8 +1,8 @@
 # Data formats
 
-Doppelstate currently has three input formats and one replay output format. Format identifiers are required strings, not numeric versions. A reader rejects unknown identifiers rather than guessing at compatibility. Incompatible changes require a new identifier and updated documentation.
+Doppelstate uses versioned JSON formats for simulator specs, traces, captures, reports, and the documented HAR subset loss summary. Format identifiers are required strings where the format defines one; HAR itself uses its required string `log.version`. A reader rejects unknown identifiers rather than guessing at compatibility. Incompatible changes require a new identifier and updated documentation.
 
-All JSON object fields not documented for a format are rejected. Resource records themselves may contain arbitrary JSON fields.
+For versioned Doppelstate input formats, all JSON object fields not documented for that format are rejected; resource records themselves may contain arbitrary JSON fields. The HAR subset instead drops its explicitly documented unsupported metadata with losses. CLI spec and trace reads are limited to 16 MiB before UTF-8 decoding; capture and HAR reads use their tighter 4 MiB limit.
 
 Every documented object must be written as a JSON object. Positional JSON arrays in place of a spec, initial state, operation, trace, request, expectation, injection, or expected final state are rejected rather than mapped to fields by position.
 
@@ -10,7 +10,7 @@ Resource state maps must not repeat keys. In `initial_state.resources` and `expe
 
 ## Simulator spec: `doppelstate.simulator/v1`
 
-A spec declares its initial state and every route the engine may execute. See [`fixtures/todo.simulator.json`](../fixtures/todo.simulator.json) and [`fixtures/notes.simulator.json`](../fixtures/notes.simulator.json) for complete examples.
+A spec declares its initial state and every route the engine may execute. See [`fixtures/todo.simulator.json`](../fixtures/todo.simulator.json), [`fixtures/notes.simulator.json`](../fixtures/notes.simulator.json), and [`fixtures/inventory.simulator.json`](../fixtures/inventory.simulator.json) for complete examples.
 
 ```json
 {
@@ -124,6 +124,10 @@ Successful `get`, `create`, and `update` responses include an `etag` header cont
 
 `get`, `update`, and `delete` accept one optional `If-Match` request header. Header names are case-insensitive. The value may be `*` to match any existing resource or one exact ETag returned for that resource. Surrounding whitespace is ignored. A stale value returns `412 precondition_failed` with the current `etag` and leaves state unchanged. An empty value or duplicate header names that differ only by case return `400 invalid_header`. A missing resource returns 404 before precondition evaluation. For update without `If-Match`, body and patch-ID validation retain their original precedence: invalid input returns 422 even when the route ID is absent. With `If-Match`, resource lookup and precondition checks happen first. Update responses carry the new ETag; delete responses have no body or ETag. Lists of ETags, weak validators, `If-None-Match`, and conditional list/create requests are not implemented.
 
+## Spec lint output
+
+`doppelstate lint SPEC` validates a spec and reports `valid` plus an ordered, deduplicated `issues` array. Each issue has an RFC 6901 `pointer` where a structural location is known and an actionable `message`; parse and some whole-document errors use an empty pointer. Semantic linting can report multiple independent name, route, resource, and field-rule failures together. Exit `0` means no issues, exit `1` means lint found issues, and exit `2` means the command could not read or serialize its input/output.
+
 ## Request/response trace: `doppelstate.trace/v1`
 
 A trace is an ordered sequence of requests, exact expected responses, and one complete expected final state. See [`fixtures/todo.trace.json`](../fixtures/todo.trace.json).
@@ -188,7 +192,7 @@ Injection belongs to one trace request and is replayed identically on every fres
 }
 ```
 
-The engine is not called. Doppelstate returns status 429, a deterministic `rate_limited` error body, and the declared `retry-after` header. No resource transition occurs. If `retry_after` is omitted, it defaults to `"1"`.
+The engine is not called. Doppelstate returns status 429, a deterministic `rate_limited` error body, and the declared `retry-after` header. No resource transition occurs. If `retry_after` is omitted, it defaults to `"1"`. Otherwise it must be canonical ASCII seconds from `"0"` through `"86400"`: empty values, signs, decimals, leading zeroes, and larger values are trace validation errors.
 
 ### Schema drift
 
@@ -202,11 +206,11 @@ The engine is not called. Doppelstate returns status 429, a deterministic `rate_
 }
 ```
 
-The engine handles the request normally. Doppelstate then removes the listed response-object fields and adds/replaces the declared fields, in that order. Stored state is unchanged by this response transformation. Schema drift requires an object response body; applying it to an array, scalar, or null is a replay error.
+The engine handles the request normally. Doppelstate then removes the listed response-object fields and adds/replaces the declared fields, in that order. Stored state is unchanged by this response transformation. Schema drift requires an object response body; applying it to an array, scalar, or null is a replay error. Each of `remove_fields` and `add_fields` is limited to 64 fields, field names to 256 bytes, and `remove_fields` must not repeat a name. Independent semantic errors within one injection are reported together in a stable message.
 
 ## Offline capture: `doppelstate.capture/v1`
 
-The offline converter accepts a bounded HAR-like root with `format`, `name`, and ordered `entries`; each entry has a request and response. It redacts declared credential locations, generates deterministic request IDs, and derives final state by running redacted requests against a supplied spec. This format is not general HAR or wireclaw compatibility. See [Offline capture conversion](CAPTURE.md) for the exact object shape, limits, redaction names, conversion losses, and output safety rules.
+The offline converter accepts a bounded HAR-like root with `format`, `name`, and ordered `entries`; each entry has a request and response. It redacts declared credential locations, generates deterministic request IDs, and derives final state by running redacted requests against a supplied spec. This format is not general HAR or wireclaw compatibility. See [Offline capture conversion](CAPTURE.md) for the exact object shape, limits, redaction names, conversion losses, and output safety rules. The separate [HAR 1.2 subset importer](HAR.md) accepts only its documented fields and emits this capture format with a bounded loss report.
 
 ## Replay report: `doppelstate.replay/v1`
 

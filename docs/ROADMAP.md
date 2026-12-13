@@ -8,9 +8,9 @@ Doppelstate is an experimental scaffold. Checked items are implemented and teste
 - [x] Deterministic CRUD resource transitions, snapshots, reset, and isolated replay.
 - [x] Exact response expectations and structural final-state comparison.
 - [x] Data-driven HTTP 429 and response-only schema drift.
-- [x] Local todo and notes fixtures, CLI validation/replay/comparison, and regression tests.
+- [x] Local todo, notes, and inventory fixtures; CLI validation/lint/replay/comparison; and regression tests.
 - [x] Machine-readable replay effects, initial-to-final differences, and a canonical execution-input plan hash.
-- [x] Bounded offline conversion of the documented capture shape with credential redaction and golden traces.
+- [x] Bounded offline conversion of the documented capture shape with credential redaction and golden traces, plus a documented HAR 1.2 subset importer with bounded loss reports.
 
 ## Near-term core hardening
 
@@ -19,8 +19,8 @@ Doppelstate is an experimental scaffold. Checked items are implemented and teste
 3. [x] Add deterministic list query filtering and sorting.
 4. [x] Add deterministic ETags and conditional `If-Match` item requests.
 5. [x] Add declared per-field validation with aggregate errors.
-6. [ ] Add trace-level validation for injection semantics.
-7. [x] Add a limited sequential loopback HTTP adapter outside the engine, with integration tests for malformed input, slow-client serialization, and request-size limits.
+6. [x] Add trace-level validation for injection semantics.
+7. [x] Add a limited loopback HTTP adapter outside the engine, sequential by default with an opt-in bounded worker pool and integration tests for malformed input, slow-client behavior, concurrency, and request-size limits.
 8. [ ] Define compatibility rules and golden reports before adding new format versions.
 
 ## Offline capture ingestion

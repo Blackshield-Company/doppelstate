@@ -8,21 +8,24 @@ A caller supplies a simulator spec and, for replay/comparison, a trace. The call
 
 ```sh
 doppelstate validate path/to/simulator.json
+doppelstate lint path/to/simulator.json
 doppelstate replay --report json path/to/simulator.json path/to/trace.json
 doppelstate compare path/to/simulator.json path/to/trace.json
+doppelstate import-har path/to/input.har.json --output path/to/new-capture.json
 doppelstate convert-capture path/to/capture.json --spec path/to/simulator.json --output path/to/new-trace.json
 doppelstate serve --spec path/to/simulator.json --port 8080
+doppelstate serve --spec path/to/simulator.json --port 8080 --workers 4
 ```
 
 When using the repository without installing the binary, prefix these commands with `cargo run --quiet --` instead of `doppelstate`.
 
-Exit code `0` means expectations matched, `1` means a completed replay/comparison found differences, and `2` means input or execution failed. Diagnostics for exit `2` go to stderr. `serve` is a long-running command and reports its loopback address on stderr. The HTTP adapter is sequential and local-development-only; its limits are documented in [Architecture](ARCHITECTURE.md#http-transport-limits).
+Exit code `0` means validation/linting passed or expectations matched, `1` means lint found issues or a completed replay/comparison found differences, and `2` means input or execution failed. Diagnostics for exit `2` go to stderr. `serve` is a long-running command and reports its loopback address on stderr. The local-development-only HTTP adapter is sequential by default; `--workers` opts into a bounded fixed pool. Its limits are documented in [Architecture](ARCHITECTURE.md#http-transport-limits).
 
 ## Offline capture conversion
 
 `convert-capture` accepts only the explicitly documented `doppelstate.capture/v1` HAR-like shape. It preserves entry order, redacts declared credential locations before simulation, and uses a reviewed spec to derive candidate final state. The accepted shape, size bounds, losses, and create-only output behavior are in [Offline capture conversion](CAPTURE.md). Converted responses can differ from the spec and must be reviewed through `compare`.
 
-General HAR and wireclaw ingestion are **not implemented**. A future wireclaw adapter needs its own explicit export schema, capture-gap semantics, and golden tests rather than claiming compatibility through the generic converter. Doppelstate's engine remains unaware of capture transport details.
+`import-har` accepts only the separately documented **subset of HAR 1.2**, emits redacted captures and bounded indexed loss reports, and never contacts a source URL. General HAR and wireclaw ingestion are **not implemented**. A future wireclaw adapter needs its own explicit export schema, capture-gap semantics, and golden tests rather than claiming compatibility through the generic converter. Doppelstate's engine remains unaware of capture transport details.
 
 ## OpenShield safe planning output
 
